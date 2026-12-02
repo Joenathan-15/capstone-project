@@ -63,7 +63,7 @@ export default function Sidebar() {
 
   return (
     <aside
-      className="flex h-screen min-h-0 w-[280px] shrink-0 flex-col gap-3 overflow-hidden bg-[var(--color-sidebar)] p-4 text-[var(--color-side-text)] max-[560px]:w-[76px] max-[560px]:items-center max-[560px]:px-[10px]"
+      className="flex h-screen min-h-0 w-70 shrink-0 flex-col gap-3 overflow-hidden bg-(--color-sidebar) p-4 text-(--color-side-text) max-[560px]:w-19 max-[560px]:items-center max-[560px]:px-2.5"
       aria-label="Navigasi utama"
     >
       <nav
