@@ -1,4 +1,4 @@
-import { useState } from "react";
+
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -18,6 +18,7 @@ import {
 type NavigationItem = {
   label: string;
   icon: LucideIcon;
+  path?: string;
 };
 
 type NavigationGroup = {
@@ -29,8 +30,8 @@ const navigationGroups: NavigationGroup[] = [
   {
     label: "UTAMA",
     items: [
-      { label: "Beranda", icon: LayoutDashboard },
-      { label: "Daftar Barang", icon: Package },
+      { label: "Beranda", icon: LayoutDashboard, path: "/" },
+      { label: "Daftar Barang", icon: Package, path: "/inventory" },
       { label: "Stok Masuk", icon: ArrowDownToLine },
       { label: "Stok Keluar", icon: ArrowUpFromLine },
       { label: "Riwayat Stok", icon: History },
@@ -58,8 +59,15 @@ const navigationGroups: NavigationGroup[] = [
 const linkBaseClasses =
   "flex min-h-9 w-full cursor-pointer items-center gap-3 rounded-lg border-0 px-2.5 text-left text-[13px] font-normal text-(--color-side-text) transition-colors duration-150 hover:bg-white/7 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8bb8ff]";
 
-export default function Sidebar() {
-  const [activeItem, setActiveItem] = useState("Beranda");
+type SidebarProps = {
+  activePath: string;
+  onNavigate: (path: string) => void;
+};
+
+export default function Sidebar({ activePath, onNavigate }: SidebarProps) {
+  const activeItem =
+    navigationGroups.flatMap((group) => group.items).find((item) => item.path === activePath)
+      ?.label ?? null;
 
   return (
     <aside
@@ -76,7 +84,7 @@ export default function Sidebar() {
               {group.label}
             </h2>
             <ul className="m-0 grid list-none gap-0.5 p-0">
-              {group.items.map(({ label, icon: Icon }) => {
+              {group.items.map(({ label, icon: Icon, path }) => {
                 const isActive = activeItem === label;
 
                 return (
@@ -89,7 +97,7 @@ export default function Sidebar() {
                       } max-[560px]:justify-center max-[560px]:px-0`}
                       type="button"
                       aria-current={isActive ? "page" : undefined}
-                      onClick={() => setActiveItem(label)}
+                      onClick={() => path && onNavigate(path)}
                     >
                       <Icon
                         aria-hidden="true"

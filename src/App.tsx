@@ -1,13 +1,37 @@
+import { useEffect, useState } from "react";
+import InventoryPage from "./pages/InventoryPage";
 import Sidebar from "./components/Sidebar";
 
+function getCurrentPath() {
+  const segments = window.location.pathname.split("/").filter(Boolean);
+  return segments.length === 0 ? "/" : `/${segments.join("/")}`;
+}
+
 function App() {
+  const [pathname, setPathname] = useState(getCurrentPath);
+
+  useEffect(() => {
+    const syncPath = () => setPathname(getCurrentPath());
+    window.addEventListener("popstate", syncPath);
+    return () => window.removeEventListener("popstate", syncPath);
+  }, []);
+
+  function navigate(path: string) {
+    if (getCurrentPath() !== path) {
+      window.history.pushState({}, "", path);
+    }
+    setPathname(path);
+  }
+
   return (
     <div className="font-app flex h-screen w-full min-w-0 overflow-hidden bg-(--color-bg)">
-      <Sidebar />
+      <Sidebar activePath={pathname} onNavigate={navigate} />
       <main
-        className="min-w-0 flex-1 bg-(--color-bg)"
+        className="min-w-0 flex-1 overflow-y-auto bg-(--color-bg)"
         aria-label="Konten utama"
-      />
+      >
+        {pathname === "/inventory" ? <InventoryPage /> : null}
+      </main>
     </div>
   );
 }

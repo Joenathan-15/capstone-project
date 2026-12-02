@@ -6,6 +6,16 @@
   --color-sidebar: #152238;
   --color-side-text: #bcc9db;
   --color-side-muted: #7a8ba5;
+  --color-surface: #ffffff;
+  --color-ink: #152238;
+  --color-ink-secondary: #475569;
+  --color-ink-muted: #64748b;
+  --color-line: #d8e1ee;
+  --color-warning: #8a5206;
+  --color-warning-soft: #fbf0d9;
+  --color-danger: #b93a2e;
+  --color-danger-soft: #fbeae7;
+  --color-table-head: #f7f9fc;
 }
 
 @layer base {
