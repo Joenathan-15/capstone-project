@@ -66,8 +66,13 @@ type SidebarProps = {
 
 export default function Sidebar({ activePath, onNavigate }: SidebarProps) {
   const activeItem =
-    navigationGroups.flatMap((group) => group.items).find((item) => item.path === activePath)
-      ?.label ?? null;
+    navigationGroups
+      .flatMap((group) => group.items)
+      .find(
+        (item) =>
+          item.path === activePath ||
+          (item.path === "/inventory" && activePath.startsWith("/inventory/")),
+      )?.label ?? null;
 
   return (
     <aside

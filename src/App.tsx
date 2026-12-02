@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import InventoryPage from "./pages/InventoryPage";
+import NewItemPage from "./pages/NewItemPage.tsx";
 import Sidebar from "./components/Sidebar";
 
 function getCurrentPath() {
@@ -30,7 +31,11 @@ function App() {
         className="min-w-0 flex-1 overflow-y-auto bg-(--color-bg)"
         aria-label="Konten utama"
       >
-        {pathname === "/inventory" ? <InventoryPage /> : null}
+        {pathname === "/inventory" ? (
+          <InventoryPage onNavigate={navigate} />
+        ) : pathname === "/inventory/new" ? (
+          <NewItemPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
+        ) : null}
       </main>
     </div>
   );

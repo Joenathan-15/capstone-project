@@ -10,6 +10,7 @@ type InventoryItem = {
   code: string;
   name: string;
   category: string;
+  unit: string;
   sellPrice: number | string;
   stockQty: number;
   minStockThreshold: number;
@@ -96,7 +97,11 @@ function FilterSelect({
   );
 }
 
-export default function InventoryPage() {
+export default function InventoryPage({
+  onNavigate,
+}: {
+  onNavigate: (path: string) => void;
+}) {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -120,7 +125,7 @@ export default function InventoryPage() {
       try {
         const database = await getDatabase();
         const rows = await database.select<InventoryItem[]>(
-          "SELECT id, code, name, category, sellPrice, stockQty, minStockThreshold FROM items ORDER BY name COLLATE NOCASE",
+          "SELECT id, code, name, category, unit, sellPrice, stockQty, minStockThreshold FROM items ORDER BY name COLLATE NOCASE",
         );
         if (isMounted) setItems(rows);
       } catch (error) {
@@ -204,6 +209,7 @@ export default function InventoryPage() {
         <button
           className="inline-flex h-13 shrink-0 cursor-pointer items-center gap-2 rounded-xl border-0 bg-(--color-primary) px-5 text-sm font-bold text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
           type="button"
+          onClick={() => onNavigate("/inventory/new")}
         >
           <Plus aria-hidden="true" className="h-5 w-5" />
           Tambah Barang
@@ -311,7 +317,7 @@ export default function InventoryPage() {
                         {item.category}
                       </td>
                       <td className="whitespace-nowrap px-5 text-sm font-semibold text-(--color-ink-muted)">
-                        —
+                        {item.unit}
                       </td>
                       <td className="whitespace-nowrap px-5 text-sm font-semibold text-(--color-ink)">
                         {formatPrice(item.sellPrice)}

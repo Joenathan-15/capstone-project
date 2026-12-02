@@ -11,12 +11,20 @@ pub fn run() {
             tauri_plugin_sql::Builder::new()
                 .add_migrations(
                     "sqlite:store.db",
-                    vec![tauri_plugin_sql::Migration {
-                        version: 1,
-                        description: "Create initial inventory and finance schema",
-                        sql: include_str!("../migrations/001_initial_schema.sql"),
-                        kind: tauri_plugin_sql::MigrationKind::Up,
-                    }],
+                    vec![
+                        tauri_plugin_sql::Migration {
+                            version: 1,
+                            description: "Create initial inventory and finance schema",
+                            sql: include_str!("../migrations/001_initial_schema.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
+                        tauri_plugin_sql::Migration {
+                            version: 2,
+                            description: "Add item unit and description",
+                            sql: include_str!("../migrations/002_add_item_unit_and_description.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
+                    ],
                 )
                 .build(),
         )
