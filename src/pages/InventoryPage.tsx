@@ -341,6 +341,7 @@ export default function InventoryPage({
                           <button
                             className="cursor-pointer border-0 bg-transparent p-0 text-sm font-extrabold text-(--color-primary) hover:underline"
                             type="button"
+                            onClick={() => onNavigate(`/inventory/${item.id}/edit`)}
                           >
                             Ubah
                           </button>
