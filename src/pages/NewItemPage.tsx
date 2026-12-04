@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, Info } from "lucide-react";
 import { getDatabase } from "../lib/database";
 
@@ -15,8 +15,21 @@ type FormValues = {
 };
 
 type NewItemPageProps = {
+  itemId?: number;
   onCancel: () => void;
   onSaved: () => void;
+};
+
+type EditableItem = {
+  code: string;
+  name: string;
+  category: string;
+  unit: string;
+  costPrice: number | string;
+  sellPrice: number | string;
+  stockQty: number | string;
+  minStockThreshold: number | string;
+  description: string;
 };
 
 const initialValues: FormValues = {
@@ -105,11 +118,62 @@ function SelectField({
   );
 }
 
-export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
+export default function NewItemPage({ itemId, onCancel, onSaved }: NewItemPageProps) {
   const [values, setValues] = useState(initialValues);
   const [codeError, setCodeError] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [loadingItem, setLoadingItem] = useState(itemId !== undefined);
+  const [itemLoadError, setItemLoadError] = useState("");
+  const isEditing = itemId !== undefined;
+
+  useEffect(() => {
+    if (itemId === undefined) return;
+
+    let isMounted = true;
+
+    async function loadItem() {
+      try {
+        const database = await getDatabase();
+        const rows = await database.select<EditableItem[]>(
+          "SELECT code, name, category, unit, costPrice, sellPrice, stockQty, minStockThreshold, description FROM items WHERE id = $1 LIMIT 1",
+          [itemId],
+        );
+
+        if (!isMounted) return;
+        const item = rows[0];
+        if (!item) {
+          setItemLoadError("Barang tidak ditemukan. Kembali ke daftar barang dan coba lagi.");
+          return;
+        }
+
+        setValues({
+          code: item.code,
+          name: item.name,
+          category: item.category,
+          unit: item.unit,
+          costPrice: String(item.costPrice),
+          sellPrice: String(item.sellPrice),
+          stockQty: String(item.stockQty),
+          minStockThreshold: String(item.minStockThreshold),
+          description: item.description,
+        });
+      } catch (error) {
+        console.error("Failed to load inventory item for editing:", error);
+        if (isMounted) {
+          setItemLoadError("Gagal memuat data barang. Periksa database, lalu coba lagi.");
+        }
+      } finally {
+        if (isMounted) setLoadingItem(false);
+      }
+    }
+
+    void loadItem();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [itemId]);
 
   function updateField<K extends keyof FormValues>(field: K, value: FormValues[K]) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -119,6 +183,7 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loadingItem || itemLoadError) return;
     setSaving(true);
     setCodeError("");
     setFormError("");
@@ -133,8 +198,10 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
     try {
       const database = await getDatabase();
       const duplicate = await database.select<{ id: number }[]>(
-        "SELECT id FROM items WHERE code = $1 LIMIT 1",
-        [code],
+        isEditing
+          ? "SELECT id FROM items WHERE code = $1 AND id != $2 LIMIT 1"
+          : "SELECT id FROM items WHERE code = $1 LIMIT 1",
+        isEditing ? [code, itemId] : [code],
       );
 
       if (duplicate.length > 0) {
@@ -142,20 +209,42 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
         return;
       }
 
-      await database.execute(
-        "INSERT INTO items (code, name, category, unit, costPrice, sellPrice, stockQty, minStockThreshold, description) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-        [
-          code,
-          name,
-          values.category,
-          values.unit,
-          costPrice,
-          sellPrice,
-          stockQty,
-          minStockThreshold,
-          values.description.trim(),
-        ],
-      );
+      if (isEditing) {
+        const result = await database.execute(
+          "UPDATE items SET code = $1, name = $2, category = $3, unit = $4, costPrice = $5, sellPrice = $6, minStockThreshold = $7, description = $8, updatedAt = CURRENT_TIMESTAMP WHERE id = $9",
+          [
+            code,
+            name,
+            values.category,
+            values.unit,
+            costPrice,
+            sellPrice,
+            minStockThreshold,
+            values.description.trim(),
+            itemId,
+          ],
+        );
+
+        if (result.rowsAffected === 0) {
+          setFormError("Data barang tidak ditemukan atau tidak berhasil diperbarui.");
+          return;
+        }
+      } else {
+        await database.execute(
+          "INSERT INTO items (code, name, category, unit, costPrice, sellPrice, stockQty, minStockThreshold, description) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+          [
+            code,
+            name,
+            values.category,
+            values.unit,
+            costPrice,
+            sellPrice,
+            stockQty,
+            minStockThreshold,
+            values.description.trim(),
+          ],
+        );
+      }
 
       onSaved();
     } catch (error) {
@@ -193,10 +282,12 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
       <header className="flex flex-wrap items-center justify-between gap-5">
         <div className="min-w-0">
           <h1 className="m-0 text-3xl font-extrabold tracking-tight text-(--color-ink)">
-            Tambah Barang Baru
+            {isEditing ? "Edit Data Barang" : "Tambah Barang Baru"}
           </h1>
           <p className="mb-0 mt-1.5 text-base text-(--color-ink-secondary)">
-            Isi data barang. Kolom dengan tanda * wajib diisi.
+            {isEditing
+              ? "Perbarui informasi barang. Kolom dengan tanda * wajib diisi."
+              : "Isi data barang. Kolom dengan tanda * wajib diisi."}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -212,9 +303,13 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
             className="h-13 cursor-pointer rounded-xl border-0 bg-(--color-primary) px-5 text-sm font-bold text-white transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             type="submit"
             form="new-item-form"
-            disabled={saving}
+            disabled={saving || loadingItem || Boolean(itemLoadError)}
           >
-            {saving ? "Menyimpan..." : "Simpan Barang"}
+            {saving
+              ? "Menyimpan..."
+              : isEditing
+                ? "Simpan Perubahan"
+                : "Simpan Barang"}
           </button>
         </div>
       </header>
@@ -265,7 +360,14 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
                 id="item-category"
                 value={values.category}
                 placeholder="Pilih kategori"
-                options={["ATK", "Fotocopy", "Tinta & Toner", "Perlengkapan Kantor", "Lainnya"]}
+                options={Array.from(new Set([
+                  "ATK",
+                  "Fotocopy",
+                  "Tinta & Toner",
+                  "Perlengkapan Kantor",
+                  "Lainnya",
+                  ...(values.category ? [values.category] : []),
+                ]))}
                 onChange={(value) => updateField("category", value)}
               />
             </FormField>
@@ -275,7 +377,18 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
                 id="item-unit"
                 value={values.unit}
                 placeholder="Pilih satuan"
-                options={["pcs", "pack", "box", "rim", "lembar", "set", "roll", "botol", "Lainnya"]}
+                options={Array.from(new Set([
+                  "pcs",
+                  "pack",
+                  "box",
+                  "rim",
+                  "lembar",
+                  "set",
+                  "roll",
+                  "botol",
+                  "Lainnya",
+                  ...(values.unit ? [values.unit] : []),
+                ]))}
                 onChange={(value) => updateField("unit", value)}
               />
             </FormField>
@@ -310,9 +423,13 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
               />
             </FormField>
 
-            <FormField id="item-initial-stock" label="Stok Awal" required>
+            <FormField
+              id="item-initial-stock"
+              label={isEditing ? "Stok Saat Ini" : "Stok Awal"}
+              required
+            >
               <input
-                className={inputBaseClasses}
+                className={`${inputBaseClasses} ${isEditing ? "cursor-not-allowed bg-slate-50" : ""}`}
                 id="item-initial-stock"
                 type="number"
                 min="0"
@@ -320,6 +437,7 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
                 inputMode="numeric"
                 value={values.stockQty}
                 onChange={(event) => updateField("stockQty", event.target.value)}
+                readOnly={isEditing}
                 required
               />
             </FormField>
@@ -353,6 +471,19 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
             />
           </FormField>
 
+          {loadingItem && (
+            <p className="m-0 text-sm font-semibold text-(--color-ink-muted)" role="status">
+              Memuat data barang...
+            </p>
+          )}
+          {itemLoadError && (
+            <p
+              className="m-0 rounded-lg bg-(--color-danger-soft) px-4 py-3 text-sm font-semibold text-(--color-danger)"
+              role="alert"
+            >
+              {itemLoadError}
+            </p>
+          )}
           {formError && (
             <p
               className="m-0 rounded-lg bg-(--color-danger-soft) px-4 py-3 text-sm font-semibold text-(--color-danger)"
@@ -367,8 +498,9 @@ export default function NewItemPage({ onCancel, onSaved }: NewItemPageProps) {
       <aside className="flex items-center gap-3 rounded-xl bg-blue-50 px-4 py-3.5 text-sm font-semibold leading-6 text-(--color-primary)">
         <Info aria-hidden="true" className="h-5.5 w-5.5 shrink-0" />
         <p className="m-0">
-          Saat mengubah barang, stok tidak bisa diubah di sini. Gunakan menu Stok Masuk
-          atau Stok Keluar agar riwayat stok tetap lengkap.
+          {isEditing
+            ? "Saat mengubah barang, stok tidak bisa diubah di sini. Gunakan menu Stok Masuk atau Stok Keluar agar riwayat stok tetap lengkap."
+            : "Stok awal diisi saat barang dibuat. Untuk perubahan stok berikutnya, gunakan menu Stok Masuk atau Stok Keluar agar riwayat stok tetap lengkap."}
         </p>
       </aside>
     </div>

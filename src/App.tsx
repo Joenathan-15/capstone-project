@@ -10,6 +10,7 @@ function getCurrentPath() {
 
 function App() {
   const [pathname, setPathname] = useState(getCurrentPath);
+  const editItemMatch = pathname.match(/^\/inventory\/(\d+)\/edit$/);
 
   useEffect(() => {
     const syncPath = () => setPathname(getCurrentPath());
@@ -35,6 +36,12 @@ function App() {
           <InventoryPage onNavigate={navigate} />
         ) : pathname === "/inventory/new" ? (
           <NewItemPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
+        ) : editItemMatch ? (
+          <NewItemPage
+            itemId={Number(editItemMatch[1])}
+            onCancel={() => navigate("/inventory")}
+            onSaved={() => navigate("/inventory")}
+          />
         ) : null}
       </main>
     </div>
