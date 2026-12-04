@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import InventoryPage from "./pages/InventoryPage";
 import NewItemPage from "./pages/NewItemPage.tsx";
+import StockOutPage from "./pages/StockOutPage";
 import Sidebar from "./components/Sidebar";
 
 function getCurrentPath() {
@@ -42,6 +43,8 @@ function App() {
             onCancel={() => navigate("/inventory")}
             onSaved={() => navigate("/inventory")}
           />
+        ) : pathname === "/stock-out" ? (
+          <StockOutPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
         ) : null}
       </main>
     </div>
