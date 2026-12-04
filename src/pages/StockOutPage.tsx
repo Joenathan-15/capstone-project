@@ -252,11 +252,14 @@ export default function StockOutPage({ onCancel, onSaved }: StockOutPageProps) {
         onSubmit={handleSubmit}
       >
         <section
-          className="grid grid-cols-1 gap-4 rounded-2xl border border-(--color-line) bg-(--color-surface) p-5 sm:grid-cols-2 xl:grid-cols-3"
+          className="grid grid-cols-1 gap-4 rounded-2xl border border-(--color-line) bg-(--color-surface) p-5 sm:grid-cols-2 lg:grid-cols-3"
           aria-label="Informasi stok keluar"
         >
           <label className="flex min-w-0 flex-col gap-1.5 text-xs font-bold text-(--color-ink-secondary)">
-            Tanggal &amp; Waktu <span className="text-(--color-danger)">*</span>
+            <span>
+              Tanggal &amp; Waktu{" "}
+              <span className="text-(--color-danger)">*</span>
+            </span>
             <input
               className={inputClasses}
               type="datetime-local"
@@ -266,7 +269,9 @@ export default function StockOutPage({ onCancel, onSaved }: StockOutPageProps) {
             />
           </label>
           <label className="flex min-w-0 flex-col gap-1.5 text-xs font-bold text-(--color-ink-secondary)">
-            Alasan <span className="text-(--color-danger)">*</span>
+            <span>
+              Alasan <span className="text-(--color-danger)">*</span>
+            </span>
             <span className="relative">
               <select
                 className={`${inputClasses} cursor-pointer appearance-none pr-10`}
@@ -286,10 +291,12 @@ export default function StockOutPage({ onCancel, onSaved }: StockOutPageProps) {
               />
             </span>
           </label>
-          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-bold text-(--color-ink-secondary) sm:col-span-2 xl:col-span-1">
-            Catatan{" "}
-            <span className="font-normal text-(--color-ink-muted)">
-              (opsional)
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-bold text-(--color-ink-secondary)">
+            <span>
+              Catatan{" "}
+              <span className="font-normal text-(--color-ink-muted)">
+                (opsional)
+              </span>
             </span>
             <input
               className={inputClasses}
@@ -366,9 +373,7 @@ export default function StockOutPage({ onCancel, onSaved }: StockOutPageProps) {
                                   row.itemId !== String(item.id)
                                 }
                               >
-                                {item.name} ({item.code}) — stok{" "}
-                                {numberFormatter.format(Number(item.stockQty))}{" "}
-                                {item.unit}
+                                {item.name}
                               </option>
                             ))}
                           </select>
