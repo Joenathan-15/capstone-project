@@ -1,0 +1,2 @@
+ALTER TABLE expenses
+ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'Tunai';
