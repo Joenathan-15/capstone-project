@@ -109,6 +109,9 @@ export default function InventoryPage({
   const [category, setCategory] = useState("Semua Kategori");
   const [stockFilter, setStockFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -146,6 +149,60 @@ export default function InventoryPage({
       isMounted = false;
     };
   }, []);
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+      const database = await getDatabase();
+      const references = await database.select<{ count: number }[]>(
+        "SELECT (SELECT COUNT(*) FROM sale_items WHERE itemId = $1) + (SELECT COUNT(*) FROM stock_movements WHERE itemId = $1) AS count",
+        [deleteTarget.id],
+      );
+
+      if (Number(references[0]?.count ?? 0) > 0) {
+        setDeleteError(
+          "Barang ini sudah tercatat dalam riwayat penjualan atau pergerakan stok, jadi tidak dapat dihapus.",
+        );
+        return;
+      }
+
+      const result = await database.execute(
+        "DELETE FROM items WHERE id = $1",
+        [deleteTarget.id],
+      );
+
+      if (result.rowsAffected === 0) {
+        setDeleteError("Barang tidak ditemukan. Muat ulang daftar barang dan coba lagi.");
+        return;
+      }
+
+      setItems((currentItems) =>
+        currentItems.filter((item) => item.id !== deleteTarget.id),
+      );
+      setPage((currentPage) =>
+        Math.min(
+          currentPage,
+          Math.max(1, Math.ceil((filteredItems.length - 1) / pageSize)),
+        ),
+      );
+      setDeleteTarget(null);
+    } catch (error) {
+      console.error("Failed to delete inventory item:", error);
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+
+      setDeleteError(
+        message.includes("foreign key")
+          ? "Barang ini masih dipakai oleh riwayat penjualan atau stok dan tidak dapat dihapus."
+          : "Barang gagal dihapus dari database. Coba lagi atau muat ulang daftar.",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const categories = [
     "Semua Kategori",
@@ -348,6 +405,10 @@ export default function InventoryPage({
                           <button
                             className="cursor-pointer border-0 bg-transparent p-0 text-sm font-bold text-(--color-danger) hover:underline"
                             type="button"
+                            onClick={() => {
+                              setDeleteError("");
+                              setDeleteTarget(item);
+                            }}
                           >
                             Hapus
                           </button>
@@ -411,6 +472,63 @@ export default function InventoryPage({
           </nav>
         </footer>
       </section>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <section
+            className="w-full max-w-md rounded-2xl border border-(--color-line) bg-(--color-surface) p-6 shadow-xl"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-item-title"
+            aria-describedby="delete-item-description"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !deleting) setDeleteTarget(null);
+            }}
+          >
+            <h2
+              className="m-0 text-lg font-extrabold text-(--color-ink)"
+              id="delete-item-title"
+            >
+              Hapus barang?
+            </h2>
+            <p
+              className="mb-0 mt-2 text-sm leading-6 text-(--color-ink-secondary)"
+              id="delete-item-description"
+            >
+              Barang <strong>{deleteTarget.name}</strong> ({deleteTarget.code}) akan
+              dihapus permanen. Barang dengan riwayat penjualan atau pergerakan stok
+              tidak dapat dihapus.
+            </p>
+            {deleteError && (
+              <p
+                className="mb-0 mt-4 rounded-lg bg-(--color-danger-soft) px-3 py-2 text-sm font-semibold text-(--color-danger)"
+                role="alert"
+              >
+                {deleteError}
+              </p>
+            )}
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                className="h-10 cursor-pointer rounded-lg border border-(--color-line) bg-(--color-surface) px-4 text-sm font-semibold text-(--color-ink) hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                autoFocus
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Batal
+              </button>
+              <button
+                className="h-10 cursor-pointer rounded-lg border-0 bg-(--color-danger) px-4 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmDelete()}
+              >
+                {deleting ? "Menghapus..." : "Hapus Barang"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
