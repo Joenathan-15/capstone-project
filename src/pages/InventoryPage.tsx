@@ -337,7 +337,7 @@ export default function InventoryPage({
                 <th className="w-35 px-5 text-sm font-extrabold text-(--color-ink-muted)">
                   Stok
                 </th>
-                <th className="w-32.5 px-5 text-sm font-extrabold text-(--color-ink-muted)">
+                <th className="w-40 px-5 text-sm font-extrabold text-(--color-ink-muted)">
                   Aksi
                 </th>
               </tr>
@@ -394,16 +394,23 @@ export default function InventoryPage({
                         </div>
                       </td>
                       <td className="px-5">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2">
                           <button
-                            className="cursor-pointer border-0 bg-transparent p-0 text-sm font-extrabold text-(--color-primary) hover:underline"
+                            className="cursor-pointer border-0 bg-transparent p-0 text-xs font-extrabold text-(--color-primary) hover:underline"
+                            type="button"
+                            onClick={() => onNavigate(`/inventory/${item.id}`)}
+                          >
+                            Detail
+                          </button>
+                          <button
+                            className="cursor-pointer border-0 bg-transparent p-0 text-xs font-extrabold text-(--color-primary) hover:underline"
                             type="button"
                             onClick={() => onNavigate(`/inventory/${item.id}/edit`)}
                           >
                             Ubah
                           </button>
                           <button
-                            className="cursor-pointer border-0 bg-transparent p-0 text-sm font-bold text-(--color-danger) hover:underline"
+                            className="cursor-pointer border-0 bg-transparent p-0 text-xs font-bold text-(--color-danger) hover:underline"
                             type="button"
                             onClick={() => {
                               setDeleteError("");
