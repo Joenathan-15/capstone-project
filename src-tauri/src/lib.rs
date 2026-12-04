@@ -24,6 +24,12 @@ pub fn run() {
                             sql: include_str!("../migrations/002_add_item_unit_and_description.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
+                        tauri_plugin_sql::Migration {
+                            version: 3,
+                            description: "Add stock movement reasons and protect outgoing stock",
+                            sql: include_str!("../migrations/003_add_stock_movement_reason_and_outgoing_stock.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
                     ],
                 )
                 .build(),

@@ -33,7 +33,7 @@ const navigationGroups: NavigationGroup[] = [
       { label: "Beranda", icon: LayoutDashboard, path: "/" },
       { label: "Daftar Barang", icon: Package, path: "/inventory" },
       { label: "Stok Masuk", icon: ArrowDownToLine },
-      { label: "Stok Keluar", icon: ArrowUpFromLine },
+      { label: "Stok Keluar", icon: ArrowUpFromLine, path: "/stock-out" },
       { label: "Riwayat Stok", icon: History },
     ],
   },
