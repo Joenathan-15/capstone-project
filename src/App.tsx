@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import InventoryPage from "./pages/InventoryPage";
+import InventoryDetailPage from "./pages/InventoryDetailPage";
 import NewItemPage from "./pages/NewItemPage.tsx";
 import StockOutPage from "./pages/StockOutPage";
 import Sidebar from "./components/Sidebar";
@@ -12,6 +13,7 @@ function getCurrentPath() {
 function App() {
   const [pathname, setPathname] = useState(getCurrentPath);
   const editItemMatch = pathname.match(/^\/inventory\/(\d+)\/edit$/);
+  const detailItemMatch = pathname.match(/^\/inventory\/(\d+)$/);
 
   useEffect(() => {
     const syncPath = () => setPathname(getCurrentPath());
@@ -35,6 +37,11 @@ function App() {
       >
         {pathname === "/inventory" ? (
           <InventoryPage onNavigate={navigate} />
+        ) : detailItemMatch ? (
+          <InventoryDetailPage
+            itemId={Number(detailItemMatch[1])}
+            onNavigate={navigate}
+          />
         ) : pathname === "/inventory/new" ? (
           <NewItemPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
         ) : editItemMatch ? (
