@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { ChevronDown, Plus, Search } from "lucide-react";
 import { getDatabase } from "../lib/database";
+import { formatCurrency } from "../services/currency.service";
 
 type StockStatus = "normal" | "low" | "out";
 
@@ -17,9 +18,6 @@ type InventoryItem = {
 };
 
 const pageSize = 8;
-const currencyFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
 const numberFormatter = new Intl.NumberFormat("id-ID");
 
 const stockFilters = [
@@ -38,11 +36,6 @@ function getStockStatus(item: InventoryItem): StockStatus {
     return "low";
   }
   return "normal";
-}
-
-function formatPrice(price: number | string) {
-  const amount = Number(price);
-  return Number.isFinite(amount) ? `Rp ${currencyFormatter.format(amount)}` : "—";
 }
 
 function StockBadge({ status }: { status: StockStatus }) {
@@ -377,7 +370,7 @@ export default function InventoryPage({
                         {item.unit}
                       </td>
                       <td className="whitespace-nowrap px-5 text-sm font-semibold text-(--color-ink)">
-                        {formatPrice(item.sellPrice)}
+                        {formatCurrency(item.sellPrice)}
                       </td>
                       <td className="px-5">
                         <div className="flex items-center gap-2">

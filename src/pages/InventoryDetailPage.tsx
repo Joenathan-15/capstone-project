@@ -6,6 +6,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { getDatabase } from "../lib/database";
+import { formatCurrency } from "../services/currency.service";
+import { formatDateTime } from "../services/date-time.service";
 
 type InventoryItem = {
   id: number;
@@ -51,27 +53,6 @@ type InventoryDetailPageProps = {
 };
 
 const numberFormatter = new Intl.NumberFormat("id-ID");
-const currencyFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
-const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function formatCurrency(value: number | string | null) {
-  const amount = Number(value ?? 0);
-  return Number.isFinite(amount) ? `Rp ${currencyFormatter.format(amount)}` : "—";
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value.replace(" ", "T"));
-  return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
-}
 
 function getMonthRange(): [string, string] {
   const now = new Date();
