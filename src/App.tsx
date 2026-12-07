@@ -3,6 +3,7 @@ import InventoryPage from "./pages/InventoryPage";
 import InventoryDetailPage from "./pages/InventoryDetailPage";
 import NewItemPage from "./pages/NewItemPage.tsx";
 import StockOutPage from "./pages/StockOutPage";
+import NewExpensePage from "./pages/NewExpensePage";
 import Sidebar from "./components/Sidebar";
 
 function getCurrentPath() {
@@ -52,6 +53,8 @@ function App() {
           />
         ) : pathname === "/stock-out" ? (
           <StockOutPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
+        ) : pathname === "/expenses/new" ? (
+          <NewExpensePage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
         ) : null}
       </main>
     </div>

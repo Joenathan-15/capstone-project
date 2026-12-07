@@ -30,6 +30,12 @@ pub fn run() {
                             sql: include_str!("../migrations/003_add_stock_movement_reason_and_outgoing_stock.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
+                        tauri_plugin_sql::Migration {
+                            version: 4,
+                            description: "Add expense payment method",
+                            sql: include_str!("../migrations/004_add_expense_payment_method.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
                     ],
                 )
                 .build(),
