@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { AlertCircle, Check, ChevronDown, Lightbulb } from "lucide-react";
 import { getDatabase } from "../lib/database";
+import { formatCurrency } from "../services/currency.service";
+import { formatShortDate } from "../services/date-time.service";
 
 type RecentExpense = {
   id: number;
@@ -22,9 +24,6 @@ const categories = [
   "Lainnya",
 ];
 const paymentMethods = ["Tunai", "Transfer", "QRIS", "Kartu Debit"];
-const currencyFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 0,
-});
 const inputClasses =
   "h-11 w-full rounded-[10px] border border-(--color-line) bg-(--color-surface) px-3 text-sm font-normal text-(--color-ink) outline-none transition focus:border-(--color-primary) focus:ring-2 focus:ring-blue-100";
 
@@ -33,18 +32,6 @@ function getLocalDate() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 10);
-}
-
-function formatCurrency(amount: number | string) {
-  return `Rp ${currencyFormatter.format(Number(amount) || 0)}`;
-}
-
-function formatShortDate(value: string) {
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "2-digit",
-  }).format(date);
 }
 
 export default function NewExpensePage({
