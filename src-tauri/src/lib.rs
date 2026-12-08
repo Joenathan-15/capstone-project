@@ -34,6 +34,8 @@ pub fn run() {
                             version: 4,
                             description: "Add incoming stock receipt details and accounting",
                             sql: include_str!("../migrations/004_add_incoming_stock_receipts.sql"),
+                            description: "Add expense payment method",
+                            sql: include_str!("../migrations/004_add_expense_payment_method.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
                     ],

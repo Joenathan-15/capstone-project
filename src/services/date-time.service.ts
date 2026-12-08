@@ -11,3 +11,13 @@ export function formatDateTime(value: string) {
   const date = new Date(value.replace(" ", "T"));
   return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
 }
+
+const shortDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "2-digit",
+  month: "2-digit",
+});
+
+export function formatShortDate(value: string) {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return shortDateFormatter.format(date);
+}
