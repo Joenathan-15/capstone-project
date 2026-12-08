@@ -30,6 +30,12 @@ pub fn run() {
                             sql: include_str!("../migrations/003_add_stock_movement_reason_and_outgoing_stock.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
+                        tauri_plugin_sql::Migration {
+                            version: 4,
+                            description: "Add incoming stock receipt details and accounting",
+                            sql: include_str!("../migrations/004_add_incoming_stock_receipts.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
                     ],
                 )
                 .build(),

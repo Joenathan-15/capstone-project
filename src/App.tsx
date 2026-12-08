@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import InventoryPage from "./pages/InventoryPage";
 import InventoryDetailPage from "./pages/InventoryDetailPage";
 import NewItemPage from "./pages/NewItemPage.tsx";
+import StockInPage from "./pages/StockInPage";
 import StockOutPage from "./pages/StockOutPage";
 import Sidebar from "./components/Sidebar";
 
@@ -52,6 +53,8 @@ function App() {
           />
         ) : pathname === "/stock-out" ? (
           <StockOutPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
+        ) : pathname === "/stock-in" ? (
+          <StockInPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
         ) : null}
       </main>
     </div>
