@@ -1,14 +1,14 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { getDatabase } from "../lib/database";
 import { formatCurrency } from "../services/currency.service";
 import { formatDateTime } from "../services/date-time.service";
 import {
   Check,
   Minus,
   Plus,
-  Printer,
   Search,
   ShoppingCart,
-  Trash2,
   X,
 } from "lucide-react";
 
@@ -17,6 +17,7 @@ type SaleProduct = {
   code: string;
   name: string;
   price: number;
+  stockQty: number;
   unit: string;
 };
 
@@ -24,23 +25,6 @@ type CartItem = SaleProduct & { quantity: number };
 
 type PaymentMethod = "Tunai" | "Transfer" | "QRIS" | "Lainnya";
 
-const products: SaleProduct[] = [
-  { id: 1, code: "ATK-001", name: "Kertas A4 80 gsm", price: 58_000, unit: "rim" },
-  { id: 2, code: "ATK-002", name: "Pulpen Gel Hitam", price: 6_000, unit: "pcs" },
-  { id: 3, code: "ATK-003", name: "Map Snelhecter", price: 2_500, unit: "pcs" },
-  { id: 4, code: "ATK-004", name: "Buku Tulis 38 Lembar", price: 4_500, unit: "pcs" },
-  { id: 5, code: "ATK-005", name: "Pensil 2B", price: 3_000, unit: "pcs" },
-  { id: 6, code: "FC-001", name: "Fotokopi A4 Hitam Putih", price: 500, unit: "lembar" },
-  { id: 7, code: "FC-002", name: "Fotokopi A4 Berwarna", price: 2_000, unit: "lembar" },
-  { id: 8, code: "FC-003", name: "Cetak A4 Hitam Putih", price: 1_000, unit: "lembar" },
-];
-
-const initialCart: CartItem[] = [
-  { ...products[0], quantity: 2 },
-  { ...products[1], quantity: 3 },
-  { ...products[2], quantity: 4 },
-  { ...products[5], quantity: 20 },
-];
 
 const paymentMethods: PaymentMethod[] = ["Tunai", "Transfer", "QRIS", "Lainnya"];
 const numberFormatter = new Intl.NumberFormat("id-ID");
@@ -49,12 +33,71 @@ const inputClasses =
 
 export default function NewSalePage() {
   const [saleDateTime] = useState(() => formatDateTime(new Date().toISOString()));
-  const [cart, setCart] = useState(initialCart);
+  const [products, setProducts] = useState<SaleProduct[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productLoadError, setProductLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [discount, setDiscount] = useState("0");
-  const [paid, setPaid] = useState("200000");
+  const [paid, setPaid] = useState("");
+  const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Tunai");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!isTauri()) {
+      setProductLoadError("Data barang SQLite hanya tersedia di aplikasi desktop.");
+      setProductsLoading(false);
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    async function loadProducts() {
+      try {
+        const database = await getDatabase();
+        const rows = await database.select<{
+          id: number;
+          code: string;
+          name: string;
+          unit: string;
+          sellPrice: number | string;
+          stockQty: number | string;
+        }[]>(
+          "SELECT id, code, name, unit, sellPrice, stockQty FROM items ORDER BY name COLLATE NOCASE",
+        );
+
+        if (isMounted) {
+          setProducts(
+            rows.map((item) => ({
+              id: Number(item.id),
+              code: item.code,
+              name: item.name,
+              unit: item.unit,
+              price: Number(item.sellPrice),
+              stockQty: Number(item.stockQty),
+            })),
+          );
+        }
+      } catch (error) {
+        console.error("Failed to load sale products from SQLite:", error);
+        if (isMounted) {
+          setProductLoadError(
+            "Barang gagal dimuat dari database. Pastikan migrasi database berhasil, lalu coba lagi.",
+          );
+        }
+      } finally {
+        if (isMounted) setProductsLoading(false);
+      }
+    }
+
+    void loadProducts();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const matches = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -66,7 +109,7 @@ export default function NewSalePage() {
           product.name.toLocaleLowerCase().includes(query),
       )
       .slice(0, 5);
-  }, [search]);
+  }, [products, search]);
 
   const subtotal = cart.reduce(
     (total, item) => total + item.price * item.quantity,
@@ -77,14 +120,29 @@ export default function NewSalePage() {
     Math.max(0, Number(discount.replace(/[^\d]/g, "")) || 0),
   );
   const total = subtotal - discountAmount;
+  const exactPayment = paymentMethod === "Transfer" || paymentMethod === "QRIS";
   const paidAmount = Math.max(0, Number(paid.replace(/[^\d]/g, "")) || 0);
   const change = Math.max(0, paidAmount - total);
+
+  useEffect(() => {
+    if (exactPayment && !paidManuallyEdited) setPaid(String(total));
+  }, [exactPayment, paidManuallyEdited, total]);
   const itemCount = cart.reduce((count, item) => count + item.quantity, 0);
 
   function addProduct(product: SaleProduct) {
+    if (product.stockQty <= 0) {
+      setNotice(`${product.name} sedang habis.`);
+      return;
+    }
+
+    const existing = cart.find((item) => item.id === product.id);
+    if (existing && existing.quantity >= product.stockQty) {
+      setNotice(`Stok ${product.name} hanya ${product.stockQty} ${product.unit}.`);
+      return;
+    }
+
     setCart((current) => {
-      const existing = current.find((item) => item.id === product.id);
-      if (existing) {
+      if (current.some((item) => item.id === product.id)) {
         return current.map((item) =>
           item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item,
         );
@@ -96,20 +154,28 @@ export default function NewSalePage() {
   }
 
   function updateQuantity(productId: number, delta: number) {
+    const currentItem = cart.find((item) => item.id === productId);
+    if (currentItem && delta > 0 && currentItem.quantity >= currentItem.stockQty) {
+      setNotice(`Stok ${currentItem.name} hanya ${currentItem.stockQty} ${currentItem.unit}.`);
+      return;
+    }
+
     setCart((current) =>
       current
         .map((item) =>
           item.id === productId
-            ? { ...item, quantity: Math.max(0, item.quantity + delta) }
+            ? { ...item, quantity: Math.max(0, Math.min(item.stockQty, item.quantity + delta)) }
             : item,
         )
         .filter((item) => item.quantity > 0),
     );
+    setNotice("");
   }
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (matches[0]) addProduct(matches[0]);
+    const availableMatch = matches.find((product) => product.stockQty > 0);
+    if (availableMatch) addProduct(availableMatch);
   }
 
   function showMockupNotice() {
@@ -145,8 +211,9 @@ export default function NewSalePage() {
                 id="sale-product-search"
                 type="search"
                 autoComplete="off"
-                placeholder="Cari barang atau scan barcode di sini..."
+                placeholder={productsLoading ? "Memuat barang dari database..." : "Cari barang atau scan barcode di sini..."}
                 value={search}
+                disabled={productsLoading || Boolean(productLoadError)}
                 onChange={(event) => setSearch(event.target.value)}
               />
               <kbd className="hidden rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-(--color-ink-muted) sm:inline">
@@ -158,8 +225,9 @@ export default function NewSalePage() {
                 {matches.map((product) => (
                   <li key={product.id}>
                     <button
-                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 bg-transparent px-3 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-(--color-primary)"
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 bg-transparent px-3 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-(--color-primary) disabled:cursor-not-allowed disabled:opacity-50"
                       type="button"
+                      disabled={product.stockQty <= 0}
                       onClick={() => addProduct(product)}
                     >
                       <span className="min-w-0">
@@ -167,7 +235,7 @@ export default function NewSalePage() {
                           {product.name}
                         </span>
                         <span className="text-xs text-(--color-ink-muted)">
-                          {product.code} · per {product.unit}
+                          {product.code} · per {product.unit} · stok {numberFormatter.format(product.stockQty)}
                         </span>
                       </span>
                       <span className="shrink-0 text-sm font-bold text-(--color-primary)">
@@ -177,6 +245,16 @@ export default function NewSalePage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {productLoadError && (
+              <p className="m-0 mt-2 rounded-lg bg-(--color-danger-soft) px-3 py-2 text-xs font-semibold text-(--color-danger)" role="alert">
+                {productLoadError}
+              </p>
+            )}
+            {!productsLoading && !productLoadError && products.length === 0 && (
+              <p className="m-0 mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800" role="status">
+                Belum ada barang di database. Tambahkan barang dari menu Daftar Barang.
+              </p>
             )}
           </form>
 
@@ -273,7 +351,7 @@ export default function NewSalePage() {
               </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--color-line) bg-slate-50/70 px-4 py-3 text-xs text-(--color-ink-secondary) sm:px-5">
-              <span>Barang ATK dan layanan fotokopi</span>
+              <span>Barang ATK dan layanan yang tersedia di database</span>
               <span>{numberFormatter.format(cart.length)} jenis item</span>
             </div>
           </div>
@@ -312,7 +390,11 @@ export default function NewSalePage() {
                   type="button"
                   key={method}
                   aria-pressed={paymentMethod === method}
-                  onClick={() => setPaymentMethod(method)}
+                  onClick={() => {
+                    setPaymentMethod(method);
+                    setPaidManuallyEdited(false);
+                    if (method === "Tunai" || method === "Lainnya") setPaid("");
+                  }}
                 >
                   {method}
                 </button>
@@ -328,9 +410,18 @@ export default function NewSalePage() {
                 className={`${inputClasses} pl-9 font-bold`}
                 inputMode="numeric"
                 aria-label="Jumlah uang dibayar dalam rupiah"
+                aria-describedby="paid-amount-hint"
                 value={paid}
-                onChange={(event) => setPaid(event.target.value.replace(/[^\d]/g, ""))}
+                onChange={(event) => {
+                  setPaid(event.target.value.replace(/[^\d]/g, ""));
+                  setPaidManuallyEdited(true);
+                }}
               />
+            </span>
+            <span className="font-normal text-(--color-ink-muted)" id="paid-amount-hint">
+              {exactPayment
+                ? "Terisi sesuai total transaksi, tetapi masih dapat diedit."
+                : "Kasir dapat memasukkan jumlah uang yang diterima."}
             </span>
           </label>
 
@@ -354,29 +445,8 @@ export default function NewSalePage() {
             <Check aria-hidden="true" className="h-4 w-4" />
             Simpan Penjualan
           </button>
-          <button
-            className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-(--color-line) bg-(--color-surface) px-4 text-xs font-bold text-(--color-ink) transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary) disabled:cursor-not-allowed disabled:opacity-50"
-            type="button"
-            disabled={cart.length === 0}
-            onClick={showMockupNotice}
-          >
-            <Printer aria-hidden="true" className="h-4 w-4" />
-            Simpan &amp; Cetak Struk
-          </button>
-          <button
-            className="mx-auto inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent px-2 py-1 text-xs font-semibold text-(--color-ink-muted) hover:text-(--color-ink)"
-            type="button"
-            onClick={() => {
-              setCart(initialCart);
-              setDiscount("0");
-              setPaid("200000");
-              setPaymentMethod("Tunai");
-              setNotice("");
-            }}
-          >
-            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-            Reset mockup
-          </button>
+
+
         </aside>
       </div>
     </div>
