@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getDatabase } from "../lib/database";
 import { formatCurrency } from "../services/currency.service";
 import { formatDateTime } from "../services/date-time.service";
@@ -25,6 +25,10 @@ type CartItem = SaleProduct & { quantity: number };
 
 type PaymentMethod = "Tunai" | "Transfer" | "QRIS" | "Lainnya";
 
+type SaleSaveResponse = {
+  id: number;
+  totalAmount: number;
+};
 
 const paymentMethods: PaymentMethod[] = ["Tunai", "Transfer", "QRIS", "Lainnya"];
 const numberFormatter = new Intl.NumberFormat("id-ID");
@@ -43,6 +47,8 @@ export default function NewSalePage() {
   const [paidManuallyEdited, setPaidManuallyEdited] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Tunai");
   const [notice, setNotice] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -178,8 +184,58 @@ export default function NewSalePage() {
     if (availableMatch) addProduct(availableMatch);
   }
 
-  function showMockupNotice() {
-    setNotice("Ini masih mockup. Penjualan belum disimpan ke database.");
+  async function handleSaveSale() {
+    setNotice("");
+    setSaveError("");
+
+    if (saving || productsLoading || productLoadError || cart.length === 0) return;
+    if (paidAmount < total) {
+      setSaveError("Uang dibayar belum mencukupi total penjualan.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const result = await invoke<SaleSaveResponse>("save_sale", {
+        request: {
+          items: cart.map((item) => ({ itemId: item.id, quantity: item.quantity })),
+          discountAmount,
+          paidAmount,
+          paymentMethod,
+        },
+      });
+
+      const soldQuantities = new Map<number, number>();
+      for (const item of cart) soldQuantities.set(item.id, item.quantity);
+      setProducts((current) =>
+        current.map((product) => ({
+          ...product,
+          stockQty: Math.max(
+            0,
+            product.stockQty - (soldQuantities.get(product.id) ?? 0),
+          ),
+        })),
+      );
+      setCart([]);
+      setDiscount("0");
+      setPaid("");
+      setPaidManuallyEdited(false);
+      setPaymentMethod("Tunai");
+      setNotice(
+        `Penjualan #${result.id} berhasil disimpan (${formatCurrency(result.totalAmount)}).`,
+      );
+    } catch (error) {
+      console.error("Failed to save sale:", error);
+      setSaveError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "Penjualan gagal disimpan. Periksa data dan coba lagi.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -436,14 +492,19 @@ export default function NewSalePage() {
             </p>
           )}
 
+          {saveError && (
+            <p className="m-0 rounded-lg bg-(--color-danger-soft) px-3 py-2 text-xs font-semibold leading-5 text-(--color-danger)" role="alert">
+              {saveError}
+            </p>
+          )}
           <button
             className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-(--color-primary) px-4 text-sm font-bold text-white transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             type="button"
-            disabled={cart.length === 0}
-            onClick={showMockupNotice}
+            disabled={cart.length === 0 || saving || productsLoading || Boolean(productLoadError)}
+            onClick={() => void handleSaveSale()}
           >
             <Check aria-hidden="true" className="h-4 w-4" />
-            Simpan Penjualan
+            {saving ? "Menyimpan..." : "Simpan Penjualan"}
           </button>
 
 
