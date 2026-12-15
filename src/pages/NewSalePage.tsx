@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { formatCurrency } from "../services/currency.service";
+import { formatDateTime } from "../services/date-time.service";
 import {
   Check,
   Minus,
@@ -42,24 +44,11 @@ const initialCart: CartItem[] = [
 
 const paymentMethods: PaymentMethod[] = ["Tunai", "Transfer", "QRIS", "Lainnya"];
 const numberFormatter = new Intl.NumberFormat("id-ID");
-const currencyFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 0,
-});
 const inputClasses =
   "h-11 w-full rounded-xl border border-(--color-line) bg-(--color-surface) px-3 text-sm text-(--color-ink) outline-none transition focus:border-(--color-primary) focus:ring-2 focus:ring-blue-100";
 
-function formatCurrency(amount: number) {
-  return `Rp ${currencyFormatter.format(amount)}`;
-}
-
-function formatDateTime(date: Date) {
-  return new Intl.DateTimeFormat("id-ID", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
 export default function NewSalePage() {
+  const [saleDateTime] = useState(() => formatDateTime(new Date().toISOString()));
   const [cart, setCart] = useState(initialCart);
   const [search, setSearch] = useState("");
   const [discount, setDiscount] = useState("0");
@@ -135,7 +124,7 @@ export default function NewSalePage() {
             Penjualan Baru
           </h1>
           <p className="mb-0 mt-1 text-sm text-(--color-ink-secondary)">
-            {formatDateTime(new Date())} · Kasir: Siti Rahayu
+            {saleDateTime} · Kasir: Siti Rahayu
           </p>
         </div>
         <p className="m-0 text-xs font-semibold text-(--color-ink-muted) max-sm:hidden">
