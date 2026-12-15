@@ -306,7 +306,7 @@ export default function NewExpensePage({
             )}
           </section>
 
-          <div className="flex gap-2 rounded-[12px] bg-(--color-warning-soft) p-3 text-xs leading-4 text-(--color-warning)" role="note">
+          <div className="flex gap-2 rounded-xl bg-(--color-warning-soft) p-3 text-xs leading-4 text-(--color-warning)" role="note">
             <Lightbulb aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
             <p className="m-0">Jika pengeluaran ini untuk menambah stok barang, gunakan menu Stok Masuk agar stok ikut bertambah.</p>
           </div>
