@@ -136,7 +136,7 @@ export default function NewItemPage({ itemId, onCancel, onSaved }: NewItemPagePr
       try {
         const database = await getDatabase();
         const rows = await database.select<EditableItem[]>(
-          "SELECT code, name, category, unit, costPrice, sellPrice, stockQty, minStockThreshold, description FROM items WHERE id = $1 LIMIT 1",
+          "SELECT code, name, category, unit, costPrice, sellPrice, stockQty, minStockThreshold, description FROM items WHERE id = $1 AND isDeleted = 0 LIMIT 1",
           [itemId],
         );
 
@@ -211,7 +211,7 @@ export default function NewItemPage({ itemId, onCancel, onSaved }: NewItemPagePr
 
       if (isEditing) {
         const result = await database.execute(
-          "UPDATE items SET code = $1, name = $2, category = $3, unit = $4, costPrice = $5, sellPrice = $6, minStockThreshold = $7, description = $8, updatedAt = CURRENT_TIMESTAMP WHERE id = $9",
+          "UPDATE items SET code = $1, name = $2, category = $3, unit = $4, costPrice = $5, sellPrice = $6, minStockThreshold = $7, description = $8, updatedAt = CURRENT_TIMESTAMP WHERE id = $9 AND isDeleted = 0",
           [
             code,
             name,

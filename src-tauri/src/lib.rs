@@ -75,7 +75,7 @@ async fn save_sale(
     let mut subtotal = 0.0_f64;
     for line in &request.items {
         let item = sqlx::query(
-            "SELECT name, CAST(sellPrice AS REAL) AS sellPrice, stockQty FROM items WHERE id = ?",
+            "SELECT name, CAST(sellPrice AS REAL) AS sellPrice, stockQty FROM items WHERE id = ? AND isDeleted = 0",
         )
         .bind(line.item_id)
         .fetch_optional(&mut *transaction)
@@ -219,6 +219,12 @@ pub fn run() {
                             version: 5,
                             description: "Add sale payment details",
                             sql: include_str!("../migrations/005_add_sale_payment_details.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
+                        tauri_plugin_sql::Migration {
+                            version: 6,
+                            description: "Add item soft deletion",
+                            sql: include_str!("../migrations/006_add_item_soft_delete.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
                     ],
