@@ -86,7 +86,7 @@ export default function InventoryDetailPage({
         const database = await getDatabase();
         const [monthStart, monthEnd] = getMonthRange();
         const itemRows = await database.select<InventoryItem[]>(
-          "SELECT id, code, name, category, unit, costPrice, sellPrice, stockQty, minStockThreshold, description, updatedAt FROM items WHERE id = $1 LIMIT 1",
+          "SELECT id, code, name, category, costPrice, sellPrice, stockQty, minStockThreshold, description, updatedAt FROM items WHERE id = $1 AND isDeleted = 0 LIMIT 1",
           [itemId],
         );
         const selectedItem = itemRows[0];
@@ -147,21 +147,10 @@ export default function InventoryDetailPage({
     setDeleteError("");
     try {
       const database = await getDatabase();
-      const references = await database.select<{ count: number }[]>(
-        "SELECT (SELECT COUNT(*) FROM sale_items WHERE itemId = $1) + (SELECT COUNT(*) FROM stock_movements WHERE itemId = $1) AS count",
+      const result = await database.execute(
+        "UPDATE items SET isDeleted = 1, updatedAt = CURRENT_TIMESTAMP WHERE id = $1 AND isDeleted = 0",
         [item.id],
       );
-
-      if (Number(references[0]?.count ?? 0) > 0) {
-        setDeleteError(
-          "Barang ini sudah tercatat dalam riwayat penjualan atau pergerakan stok, jadi tidak dapat dihapus.",
-        );
-        return;
-      }
-
-      const result = await database.execute("DELETE FROM items WHERE id = $1", [
-        item.id,
-      ]);
       if (result.rowsAffected === 0) {
         setDeleteError("Barang tidak ditemukan. Kembali ke daftar dan coba lagi.");
         return;
@@ -447,8 +436,8 @@ export default function InventoryDetailPage({
               className="mb-0 mt-2 text-sm leading-6 text-(--color-ink-secondary)"
               id="delete-detail-description"
             >
-              Barang <strong>{item.name}</strong> ({item.code}) akan dihapus permanen.
-              Barang yang memiliki riwayat penjualan atau stok tidak dapat dihapus.
+              Barang <strong>{item.name}</strong> ({item.code}) akan disembunyikan dari
+              daftar aktif. Riwayat penjualan dan pergerakan stok tetap tersimpan.
             </p>
             {deleteError && (
               <p

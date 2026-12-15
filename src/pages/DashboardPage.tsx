@@ -36,7 +36,7 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
       try {
         const database = await getDatabase();
         const rows = await database.select<LowStockItem[]>(
-          "SELECT id, code, name, unit, stockQty, minStockThreshold FROM items WHERE minStockThreshold > 0 AND stockQty <= minStockThreshold ORDER BY CASE WHEN stockQty = 0 THEN 0 ELSE 1 END, stockQty ASC, name COLLATE NOCASE",
+          "SELECT id, code, name, unit, stockQty, minStockThreshold FROM items WHERE isDeleted = 0 AND minStockThreshold > 0 AND stockQty <= minStockThreshold ORDER BY CASE WHEN stockQty = 0 THEN 0 ELSE 1 END, stockQty ASC, name COLLATE NOCASE",
         );
         if (isMounted) setItems(rows);
       } catch (loadError) {

@@ -72,7 +72,7 @@ export default function NewSalePage() {
           sellPrice: number | string;
           stockQty: number | string;
         }[]>(
-          "SELECT id, code, name, unit, sellPrice, stockQty FROM items ORDER BY name COLLATE NOCASE",
+          "SELECT id, code, name, unit, sellPrice, stockQty FROM items WHERE isDeleted = 0 ORDER BY name COLLATE NOCASE",
         );
 
         if (isMounted) {
