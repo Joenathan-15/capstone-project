@@ -7,6 +7,12 @@ const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
   hourCycle: "h23",
 });
 
+export function getLocalDateTime() {
+  const now = new Date();
+  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 16);
+}
+
 export function formatDateTime(value: string) {
   const date = new Date(value.replace(" ", "T"));
   return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
