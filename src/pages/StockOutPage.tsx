@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { getDatabase } from "../lib/database";
+import { getLocalDateTime } from "../services/date-time.service";
 
 type StockItem = {
   id: number;
@@ -39,12 +40,6 @@ const reasons = [
 const numberFormatter = new Intl.NumberFormat("id-ID");
 const inputClasses =
   "h-11 w-full rounded-[10px] border border-(--color-line) bg-(--color-surface) px-3 text-sm text-(--color-ink) outline-none transition focus:border-(--color-primary) focus:ring-2 focus:ring-blue-100";
-
-function getLocalDateTime() {
-  const now = new Date();
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 16);
-}
 
 function getRowStockAfter(row: OutgoingRow, item?: StockItem) {
   if (!item) return 0;

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { AlertCircle, Check, Plus, Search, Trash2 } from "lucide-react";
 import { formatCurrency } from "../services/currency.service";
+import { getLocalDateTime } from "../services/date-time.service";
 import { getDatabase } from "../lib/database";
 
 type StockItem = {
@@ -26,12 +27,6 @@ type StockInPageProps = {
 
 const inputClasses =
   "h-11 w-full rounded-[10px] border border-(--color-line) bg-(--color-surface) px-3 text-sm text-(--color-ink) outline-none transition focus:border-(--color-primary) focus:ring-2 focus:ring-blue-100";
-
-function getLocalDateTime() {
-  const now = new Date();
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 16);
-}
 
 export default function StockInPage({ onCancel, onSaved }: StockInPageProps) {
   const [items, setItems] = useState<StockItem[]>([]);
