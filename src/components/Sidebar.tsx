@@ -40,7 +40,7 @@ const navigationGroups: NavigationGroup[] = [
   {
     label: "TRANSAKSI",
     items: [
-      { label: "Penjualan Baru", icon: ShoppingCart },
+      { label: "Penjualan Baru", icon: ShoppingCart, path: "/sales/new" },
       { label: "Pengeluaran Baru", icon: Receipt, path: "/expenses/new" },
       { label: "Transaksi Keuangan", icon: Wallet },
       { label: "Riwayat Transaksi", icon: Search },

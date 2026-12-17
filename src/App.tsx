@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import DashboardPage from "./pages/DashboardPage";
 import InventoryPage from "./pages/InventoryPage";
 import InventoryDetailPage from "./pages/InventoryDetailPage";
 import NewItemPage from "./pages/NewItemPage.tsx";
 import StockInPage from "./pages/StockInPage";
 import StockOutPage from "./pages/StockOutPage";
 import NewExpensePage from "./pages/NewExpensePage";
+import NewSalePage from "./pages/NewSalePage";
 import Sidebar from "./components/Sidebar";
 
 function getCurrentPath() {
@@ -37,7 +39,9 @@ function App() {
         className="min-w-0 flex-1 overflow-y-auto bg-(--color-bg)"
         aria-label="Konten utama"
       >
-        {pathname === "/inventory" ? (
+        {pathname === "/" ? (
+          <DashboardPage onNavigate={navigate} />
+        ) : pathname === "/inventory" ? (
           <InventoryPage onNavigate={navigate} />
         ) : detailItemMatch ? (
           <InventoryDetailPage
@@ -58,6 +62,8 @@ function App() {
           <StockInPage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
         ) : pathname === "/expenses/new" ? (
           <NewExpensePage onCancel={() => navigate("/inventory")} onSaved={() => navigate("/inventory")} />
+        ) : pathname === "/sales/new" ? (
+          <NewSalePage />
         ) : null}
       </main>
     </div>

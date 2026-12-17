@@ -121,7 +121,7 @@ export default function InventoryPage({
       try {
         const database = await getDatabase();
         const rows = await database.select<InventoryItem[]>(
-          "SELECT id, code, name, category, unit, sellPrice, stockQty, minStockThreshold FROM items ORDER BY name COLLATE NOCASE",
+          "SELECT id, code, name, category, unit, sellPrice, stockQty, minStockThreshold FROM items WHERE isDeleted = 0 ORDER BY name COLLATE NOCASE",
         );
         if (isMounted) setItems(rows);
       } catch (error) {
@@ -151,20 +151,8 @@ export default function InventoryPage({
 
     try {
       const database = await getDatabase();
-      const references = await database.select<{ count: number }[]>(
-        "SELECT (SELECT COUNT(*) FROM sale_items WHERE itemId = $1) + (SELECT COUNT(*) FROM stock_movements WHERE itemId = $1) AS count",
-        [deleteTarget.id],
-      );
-
-      if (Number(references[0]?.count ?? 0) > 0) {
-        setDeleteError(
-          "Barang ini sudah tercatat dalam riwayat penjualan atau pergerakan stok, jadi tidak dapat dihapus.",
-        );
-        return;
-      }
-
       const result = await database.execute(
-        "DELETE FROM items WHERE id = $1",
+        "UPDATE items SET isDeleted = 1, updatedAt = CURRENT_TIMESTAMP WHERE id = $1 AND isDeleted = 0",
         [deleteTarget.id],
       );
 
@@ -189,8 +177,8 @@ export default function InventoryPage({
 
       setDeleteError(
         message.includes("foreign key")
-          ? "Barang ini masih dipakai oleh riwayat penjualan atau stok dan tidak dapat dihapus."
-          : "Barang gagal dihapus dari database. Coba lagi atau muat ulang daftar.",
+          ? "Barang gagal disembunyikan karena masih memiliki relasi database."
+          : "Barang gagal disembunyikan dari daftar. Coba lagi atau muat ulang daftar.",
       );
     } finally {
       setDeleting(false);
@@ -424,7 +412,7 @@ export default function InventoryPage({
                     colSpan={7}
                   >
                     {items.length === 0
-                      ? "Belum ada barang di database."
+                      ? "Belum ada barang aktif di database."
                       : "Tidak ada barang yang cocok dengan pencarian atau filter."}
                   </td>
                 </tr>
@@ -496,8 +484,8 @@ export default function InventoryPage({
               id="delete-item-description"
             >
               Barang <strong>{deleteTarget.name}</strong> ({deleteTarget.code}) akan
-              dihapus permanen. Barang dengan riwayat penjualan atau pergerakan stok
-              tidak dapat dihapus.
+              disembunyikan dari daftar aktif. Riwayat penjualan dan pergerakan stok
+              tetap tersimpan.
             </p>
             {deleteError && (
               <p

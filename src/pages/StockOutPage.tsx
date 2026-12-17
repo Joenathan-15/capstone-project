@@ -83,7 +83,7 @@ export default function StockOutPage({ onCancel, onSaved }: StockOutPageProps) {
       try {
         const database = await getDatabase();
         const stockItems = await database.select<StockItem[]>(
-          "SELECT id, code, name, unit, stockQty FROM items ORDER BY name COLLATE NOCASE",
+          "SELECT id, code, name, unit, stockQty FROM items WHERE isDeleted = 0 ORDER BY name COLLATE NOCASE",
         );
         if (isMounted) setItems(stockItems);
       } catch (error) {
