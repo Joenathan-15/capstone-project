@@ -211,8 +211,8 @@ pub fn run() {
                         },
                         tauri_plugin_sql::Migration {
                             version: 4,
-                            description: "Add expense payment method",
-                            sql: include_str!("../migrations/004_add_expense_payment_method.sql"),
+                            description: "Add incoming stock receipt details and accounting",
+                            sql: include_str!("../migrations/004_add_incoming_stock_receipts.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
                         tauri_plugin_sql::Migration {
@@ -229,8 +229,8 @@ pub fn run() {
                         },
                         tauri_plugin_sql::Migration {
                             version: 7,
-                            description: "Add incoming stock receipt details and accounting",
-                            sql: include_str!("../migrations/007_add_incoming_stock_receipts.sql"),
+                            description: "Add expense payment method",
+                            sql: include_str!("../migrations/007_add_expense_payment_method.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
                     ],
