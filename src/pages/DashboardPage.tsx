@@ -34,15 +34,32 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
       }
 
       try {
-        const database = await getDatabase();
-        const rows = await database.select<LowStockItem[]>(
-          "SELECT id, code, name, unit, stockQty, minStockThreshold FROM items WHERE isDeleted = 0 AND minStockThreshold > 0 AND stockQty <= minStockThreshold ORDER BY CASE WHEN stockQty = 0 THEN 0 ELSE 1 END, stockQty ASC, name COLLATE NOCASE",
-        );
-        if (isMounted) setItems(rows);
-      } catch (loadError) {
-        console.error("Failed to load low-stock items:", loadError);
+        const retryDelays = [250, 750];
+        let lastError: unknown;
+
+        for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+          if (!isMounted) return;
+
+          try {
+            const database = await getDatabase();
+            const rows = await database.select<LowStockItem[]>(
+              "SELECT id, code, name, unit, stockQty, minStockThreshold FROM items WHERE isDeleted = 0 AND minStockThreshold > 0 AND stockQty <= minStockThreshold ORDER BY CASE WHEN stockQty = 0 THEN 0 ELSE 1 END, stockQty ASC, name COLLATE NOCASE",
+            );
+            if (isMounted) setItems(rows);
+            return;
+          } catch (loadError) {
+            lastError = loadError;
+            if (attempt < retryDelays.length) {
+              await new Promise((resolve) =>
+                window.setTimeout(resolve, retryDelays[attempt]),
+              );
+            }
+          }
+        }
+
+        console.error("Failed to load low-stock items after retries:", lastError);
         if (isMounted) {
-          setError("Peringatan stok gagal dimuat dari SQLite. Coba buka ulang aplikasi.");
+          setError("Peringatan stok gagal dimuat dari SQLite. Coba muat ulang aplikasi.");
         }
       } finally {
         if (isMounted) setLoading(false);
