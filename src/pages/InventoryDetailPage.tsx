@@ -86,7 +86,7 @@ export default function InventoryDetailPage({
         const database = await getDatabase();
         const [monthStart, monthEnd] = getMonthRange();
         const itemRows = await database.select<InventoryItem[]>(
-          "SELECT id, code, name, category, costPrice, sellPrice, stockQty, minStockThreshold, description, updatedAt FROM items WHERE id = $1 AND isDeleted = 0 LIMIT 1",
+          "SELECT id, code, name, category, unit, costPrice, sellPrice, stockQty, minStockThreshold, description, updatedAt FROM items WHERE id = $1 AND isDeleted = 0 LIMIT 1",
           [itemId],
         );
         const selectedItem = itemRows[0];
