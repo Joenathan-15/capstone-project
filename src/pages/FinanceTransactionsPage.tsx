@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   ArrowRight,
   CalendarDays,
@@ -7,7 +8,9 @@ import {
   Plus,
   Search,
 } from "lucide-react";
+import { getDatabase } from "../lib/database";
 import { formatCurrency } from "../services/currency.service";
+import { formatDateTime } from "../services/date-time.service";
 
 type TransactionType = "income" | "expense";
 
@@ -17,70 +20,59 @@ type FinanceTransaction = {
   type: TransactionType;
   category: string;
   description: string;
-  amount: number;
+  amount: number | string;
 };
 
-const transactions: FinanceTransaction[] = [
-  {
-    id: 318,
-    date: "2025-03-12T14:05:00",
-    type: "income",
-    category: "Penjualan",
-    description: "INV-0318 · Tunai",
-    amount: 96000,
-  },
-  {
-    id: 1,
-    date: "2025-03-12T11:20:00",
-    type: "expense",
-    category: "Listrik & Air",
-    description: "Token listrik warung",
-    amount: 200000,
-  },
-  {
-    id: 301,
-    date: "2025-03-11T16:30:00",
-    type: "income",
-    category: "Penjualan",
-    description: "INV-0301 · Tunai",
-    amount: 78500,
-  },
-  {
-    id: 2,
-    date: "2025-03-11T09:10:00",
-    type: "expense",
-    category: "Restok",
-    description: "Beli gula 50 kg",
-    amount: 600000,
-  },
-  {
-    id: 290,
-    date: "2025-03-10T15:45:00",
-    type: "income",
-    category: "Penjualan",
-    description: "INV-0290 · QRIS",
-    amount: 42000,
-  },
-  {
-    id: 3,
-    date: "2025-03-10T08:30:00",
-    type: "expense",
-    category: "Transport",
-    description: "Ongkos kirim barang",
-    amount: 35000,
-  },
-];
+type PeriodTotals = {
+  income: number;
+  expense: number;
+};
 
-const categories = ["Semua Kategori", "Penjualan", "Listrik & Air", "Restok", "Transport"];
-const dateFormatter = new Intl.DateTimeFormat("id-ID", {
+const pageSize = 6;
+const dateInputFormatter = new Intl.DateTimeFormat("id-ID", {
   day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
+  month: "short",
+  timeZone: "UTC",
 });
 const inputClasses =
   "h-12 min-w-0 rounded-xl border border-(--color-line) bg-(--color-surface) px-3 text-sm font-semibold text-(--color-ink) outline-none transition focus:border-(--color-primary) focus:ring-2 focus:ring-blue-100";
+
+function getDateDefaults() {
+  const now = new Date();
+  const toLocalDateInput = (date: Date) =>
+    new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 10);
+  const previousMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+  return {
+    start: toLocalDateInput(previousMonthStart),
+    end: toLocalDateInput(currentMonthEnd),
+  };
+}
+
+function formatDateOnly(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  return dateInputFormatter.format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function getPeriodTotals(
+  transactions: FinanceTransaction[],
+  start: string,
+  end: string,
+): PeriodTotals {
+  return transactions.reduce(
+    (totals, transaction) => {
+      const transactionDate = transaction.date.slice(0, 10);
+      if (transactionDate < start || transactionDate > end) return totals;
+      if (transaction.type === "income") totals.income += Number(transaction.amount);
+      else totals.expense += Number(transaction.amount);
+      return totals;
+    },
+    { income: 0, expense: 0 },
+  );
+}
 
 function SummaryCard({
   label,
@@ -137,15 +129,98 @@ export default function FinanceTransactionsPage({
 }: {
   onNavigate: (path: string) => void;
 }) {
+  const defaults = useMemo(getDateDefaults, []);
+  const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [type, setType] = useState("all");
   const [category, setCategory] = useState("Semua Kategori");
-  const [startDate, setStartDate] = useState("2025-03-01");
-  const [endDate, setEndDate] = useState("2025-03-12");
+  const [startDate, setStartDate] = useState(defaults.start);
+  const [endDate, setEndDate] = useState(defaults.end);
+  const [showAll, setShowAll] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!isTauri()) {
+      setLoadError("Data transaksi hanya dapat dimuat di aplikasi desktop.");
+      setLoading(false);
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    async function loadTransactions() {
+      try {
+        const database = await getDatabase();
+        const rows = await database.select<FinanceTransaction[]>(
+          `SELECT
+             ft.id,
+             ft.transactionDate AS date,
+             ft.transactionType AS type,
+             ft.amount,
+             CASE
+               WHEN ft.transactionType = 'income' THEN 'Penjualan'
+               ELSE COALESCE(e.category, 'Pengeluaran')
+             END AS category,
+             CASE
+               WHEN ft.transactionType = 'income'
+                 THEN printf('INV-%04d · %s', s.id, COALESCE(s.paymentMethod, 'Tunai'))
+               ELSE COALESCE(NULLIF(e.description, ''), e.category, 'Pengeluaran')
+             END AS description
+           FROM finance_transactions ft
+           LEFT JOIN sales s ON s.id = ft.saleId
+           LEFT JOIN expenses e ON e.id = ft.expenseId
+           ORDER BY datetime(ft.transactionDate) DESC, ft.id DESC`,
+        );
+        if (isMounted) {
+          setTransactions(
+            rows.map((row) => ({
+              ...row,
+              id: Number(row.id),
+              amount: Number(row.amount),
+            })),
+          );
+        }
+      } catch (error) {
+        console.error("Failed to load finance transactions:", error);
+        if (isMounted) {
+          setLoadError("Transaksi keuangan gagal dimuat dari SQLite. Coba muat ulang aplikasi.");
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+
+    void loadTransactions();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const availableCategories = useMemo(
+    () => [
+      "Semua Kategori",
+      ...Array.from(new Set(transactions.map((transaction) => transaction.category))).sort(
+        (a, b) => a.localeCompare(b, "id"),
+      ),
+    ],
+    [transactions],
+  );
+
+  const dateTransactions = useMemo(
+    () =>
+      transactions.filter((transaction) => {
+        const date = transaction.date.slice(0, 10);
+        return (!startDate || date >= startDate) && (!endDate || date <= endDate);
+      }),
+    [transactions, startDate, endDate],
+  );
 
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    return transactions.filter((transaction) => {
+    return dateTransactions.filter((transaction) => {
       const matchesSearch =
         !query ||
         transaction.description.toLocaleLowerCase().includes(query) ||
@@ -153,18 +228,68 @@ export default function FinanceTransactionsPage({
       const matchesType = type === "all" || transaction.type === type;
       const matchesCategory =
         category === "Semua Kategori" || transaction.category === category;
-      const date = transaction.date.slice(0, 10);
-      const matchesDate =
-        (!startDate || date >= startDate) && (!endDate || date <= endDate);
-
-      return matchesSearch && matchesType && matchesCategory && matchesDate;
+      return matchesSearch && matchesType && matchesCategory;
     });
-  }, [search, type, category, startDate, endDate]);
+  }, [dateTransactions, search, type, category]);
+
+  const summary = useMemo(
+    () =>
+      dateTransactions.reduce(
+        (totals, transaction) => {
+          if (transaction.type === "income") {
+            totals.income += Number(transaction.amount);
+            totals.incomeCount += 1;
+          } else {
+            totals.expense += Number(transaction.amount);
+            totals.expenseCount += 1;
+          }
+          return totals;
+        },
+        { income: 0, expense: 0, incomeCount: 0, expenseCount: 0 },
+      ),
+    [dateTransactions],
+  );
+
+  const comparison = useMemo(() => {
+    if (!startDate || !endDate || startDate > endDate) return null;
+    const [startYear, startMonth, startDay] = startDate.split("-").map(Number);
+    const [endYear, endMonth, endDay] = endDate.split("-").map(Number);
+    const startUtc = Date.UTC(startYear, startMonth - 1, startDay);
+    const endUtc = Date.UTC(endYear, endMonth - 1, endDay);
+    const totalDays = Math.floor((endUtc - startUtc) / 86_400_000) + 1;
+    const firstPeriodDays = Math.max(1, Math.floor(totalDays / 2));
+    const splitUtc = startUtc + (firstPeriodDays - 1) * 86_400_000;
+    const nextUtc = splitUtc + 86_400_000;
+    const toDateString = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 10);
+    const periodAEnd = toDateString(splitUtc);
+    const periodBStart = toDateString(nextUtc);
+    const periodA = getPeriodTotals(transactions, startDate, periodAEnd);
+    const periodB = getPeriodTotals(transactions, periodBStart, endDate);
+    const netA = periodA.income - periodA.expense;
+    const netB = periodB.income - periodB.expense;
+    const difference = netB - netA;
+    const percentChange = netA === 0 ? null : (difference / Math.abs(netA)) * 100;
+    const expenseDifference = periodA.expense - periodB.expense;
+
+    return {
+      periodA,
+      periodB,
+      periodATitle: `Periode A · ${formatDateOnly(startDate)}–${formatDateOnly(periodAEnd)}`,
+      periodBTitle: `Periode B · ${formatDateOnly(periodBStart)}–${formatDateOnly(endDate)}`,
+      difference,
+      percentChange,
+      expenseDifference,
+    };
+  }, [transactions, startDate, endDate]);
+
+  const displayedTransactions = showAll
+    ? filteredTransactions
+    : filteredTransactions.slice(0, pageSize);
 
   function exportCsv() {
     const header = ["Tanggal", "Jenis", "Kategori / Sumber", "Keterangan", "Jumlah"];
     const rows = filteredTransactions.map((transaction) => [
-      transaction.date.replace("T", " "),
+      transaction.date,
       transaction.type === "income" ? "Pemasukan" : "Pengeluaran",
       transaction.category,
       transaction.description,
@@ -180,6 +305,15 @@ export default function FinanceTransactionsPage({
     link.click();
     URL.revokeObjectURL(url);
   }
+
+  const comparisonDifference = comparison?.difference ?? 0;
+  const comparisonSign = comparisonDifference > 0 ? "+" : comparisonDifference < 0 ? "−" : "";
+  const expenseChangeNote =
+    comparison && comparison.expenseDifference > 0
+      ? `Pengeluaran turun ${formatCurrency(comparison.expenseDifference)}.`
+      : comparison && comparison.expenseDifference < 0
+        ? `Pengeluaran naik ${formatCurrency(Math.abs(comparison.expenseDifference))}.`
+        : "Pengeluaran tidak berubah pada kedua periode.";
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-360 flex-col gap-5 p-8 max-lg:p-6 max-sm:gap-4 max-sm:p-4">
@@ -246,7 +380,7 @@ export default function FinanceTransactionsPage({
             value={category}
             onChange={(event) => setCategory(event.target.value)}
           >
-            {categories.map((option) => (
+            {availableCategories.map((option) => (
               <option key={option} value={option}>{option}</option>
             ))}
           </select>
@@ -281,9 +415,23 @@ export default function FinanceTransactionsPage({
       </section>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Ringkasan transaksi">
-        <SummaryCard label="Total Pemasukan" value="Rp 12.480.000" note="18 penjualan" valueClassName="text-(--color-income)" />
-        <SummaryCard label="Total Pengeluaran" value="Rp 4.850.000" note="12 pengeluaran" valueClassName="text-(--color-expense)" />
-        <SummaryCard label="Selisih Bersih" value="Rp 7.630.000" note="Pemasukan − pengeluaran" />
+        <SummaryCard
+          label="Total Pemasukan"
+          value={loading ? "Memuat..." : formatCurrency(summary.income)}
+          note={`${summary.incomeCount} penjualan`}
+          valueClassName="text-(--color-income)"
+        />
+        <SummaryCard
+          label="Total Pengeluaran"
+          value={loading ? "Memuat..." : formatCurrency(summary.expense)}
+          note={`${summary.expenseCount} pengeluaran`}
+          valueClassName="text-(--color-expense)"
+        />
+        <SummaryCard
+          label="Selisih Bersih"
+          value={loading ? "Memuat..." : formatCurrency(summary.income - summary.expense)}
+          note="Pemasukan − pengeluaran"
+        />
       </section>
 
       <section className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]" aria-label="Daftar dan perbandingan transaksi">
@@ -291,8 +439,9 @@ export default function FinanceTransactionsPage({
           <header className="flex items-center justify-between gap-4 border-b border-(--color-line) px-5 py-4">
             <h2 className="m-0 text-lg font-extrabold text-(--color-ink)">Daftar Transaksi</h2>
             <button
-              className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-sm font-bold text-(--color-primary) hover:underline"
+              className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-sm font-bold text-(--color-primary) hover:underline disabled:cursor-not-allowed disabled:opacity-50"
               type="button"
+              disabled={loading || Boolean(loadError) || filteredTransactions.length === 0}
               onClick={exportCsv}
             >
               <Download aria-hidden="true" className="h-4 w-4" />
@@ -311,12 +460,18 @@ export default function FinanceTransactionsPage({
                 </tr>
               </thead>
               <tbody>
-                {filteredTransactions.length > 0 ? filteredTransactions.map((transaction) => {
+                {loading || loadError ? (
+                  <tr>
+                    <td className="h-32 px-4 text-center text-sm text-(--color-ink-muted)" colSpan={5} role={loadError ? "alert" : undefined}>
+                      {loading ? "Memuat transaksi..." : loadError}
+                    </td>
+                  </tr>
+                ) : displayedTransactions.length > 0 ? displayedTransactions.map((transaction) => {
                   const isIncome = transaction.type === "income";
                   return (
-                    <tr className="h-13.5 border-b border-(--color-line) last:border-b-0" key={transaction.id}>
+                    <tr className="h-13.5 border-b border-(--color-line) last:border-b-0" key={`${transaction.type}-${transaction.id}`}>
                       <td className="whitespace-nowrap px-4 text-xs font-semibold text-(--color-ink)">
-                        {dateFormatter.format(new Date(transaction.date))}
+                        {formatDateTime(transaction.date)}
                       </td>
                       <td className={`whitespace-nowrap px-4 text-xs font-extrabold ${isIncome ? "text-(--color-income)" : "text-(--color-expense)"}`}>
                         {isIncome ? "Pemasukan" : "Pengeluaran"}
@@ -331,7 +486,9 @@ export default function FinanceTransactionsPage({
                 }) : (
                   <tr>
                     <td className="h-32 px-4 text-center text-sm text-(--color-ink-muted)" colSpan={5}>
-                      Tidak ada transaksi yang cocok dengan filter.
+                      {transactions.length === 0
+                        ? "Belum ada transaksi keuangan."
+                        : "Tidak ada transaksi yang cocok dengan filter."}
                     </td>
                   </tr>
                 )}
@@ -340,15 +497,20 @@ export default function FinanceTransactionsPage({
           </div>
           <footer className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-5 py-3">
             <p className="m-0 text-xs text-(--color-ink-secondary)">
-              Menampilkan {filteredTransactions.length ? `1–${filteredTransactions.length}` : "0"} dari {filteredTransactions.length === transactions.length ? "248" : filteredTransactions.length} transaksi
+              {loading
+                ? "Memuat daftar transaksi..."
+                : `Menampilkan ${filteredTransactions.length ? `1–${displayedTransactions.length}` : "0"} dari ${filteredTransactions.length} transaksi`}
             </p>
-            <button
-              className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-xs font-bold text-(--color-primary) hover:underline"
-              type="button"
-            >
-              Lihat semua
-              <ArrowRight aria-hidden="true" className="h-4 w-4" />
-            </button>
+            {!loading && !loadError && filteredTransactions.length > pageSize && (
+              <button
+                className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-xs font-bold text-(--color-primary) hover:underline"
+                type="button"
+                onClick={() => setShowAll((current) => !current)}
+              >
+                {showAll ? "Tampilkan ringkas" : "Lihat semua"}
+                <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              </button>
+            )}
           </footer>
         </article>
 
@@ -356,18 +518,33 @@ export default function FinanceTransactionsPage({
           <header className="border-b border-(--color-line) px-5 py-4">
             <h2 className="m-0 text-lg font-extrabold text-(--color-ink)" id="period-comparison-title">Bandingkan Periode</h2>
           </header>
-          <div className="flex flex-col gap-3 p-4">
-            <PeriodCard title="Periode A · 01–07 Mar" income={6240000} expense={3100000} />
-            <PeriodCard title="Periode B · 08–12 Mar" income={6240000} expense={1750000} />
-            <article className="flex flex-col gap-1.5 rounded-xl bg-(--color-primary-soft) p-4">
-              <h3 className="m-0 text-sm font-bold text-(--color-primary)">Selisih Periode B − A</h3>
-              <div className="flex items-center justify-between gap-2">
-                <p className="m-0 text-xl font-extrabold text-(--color-primary)">+Rp 1.350.000</p>
-                <span className="text-sm font-extrabold text-(--color-primary)">+43,0%</span>
-              </div>
-              <p className="m-0 text-xs leading-5 text-(--color-ink-secondary)">Pengeluaran turun Rp 1.350.000.</p>
-            </article>
-          </div>
+          {comparison ? (
+            <div className="flex flex-col gap-3 p-4">
+              <PeriodCard title={comparison.periodATitle} income={comparison.periodA.income} expense={comparison.periodA.expense} />
+              <PeriodCard title={comparison.periodBTitle} income={comparison.periodB.income} expense={comparison.periodB.expense} />
+              <article className="flex flex-col gap-1.5 rounded-xl bg-(--color-primary-soft) p-4">
+                <h3 className="m-0 text-sm font-bold text-(--color-primary)">Selisih Periode B − A</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="m-0 text-xl font-extrabold text-(--color-primary)">
+                    {comparisonSign}{formatCurrency(Math.abs(comparisonDifference))}
+                  </p>
+                  <span
+                    className="text-sm font-extrabold text-(--color-primary)"
+                    title={comparison.percentChange === null ? "Persentase tidak tersedia karena net periode A adalah 0" : undefined}
+                  >
+                    {comparison.percentChange === null
+                      ? "Tidak tersedia"  
+                      : `${comparison.percentChange > 0 ? "+" : ""}${comparison.percentChange.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`}
+                  </span>
+                </div>
+                <p className="m-0 text-xs leading-5 text-(--color-ink-secondary)">{expenseChangeNote}</p>
+              </article>
+            </div>
+          ) : (
+            <p className="m-0 px-5 py-8 text-sm text-(--color-ink-muted)">
+              Pilih rentang tanggal yang valid untuk membandingkan periode.
+            </p>
+          )}
         </aside>
       </section>
     </div>
