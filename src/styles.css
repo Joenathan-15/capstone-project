@@ -16,6 +16,9 @@
   --color-danger: #b93a2e;
   --color-danger-soft: #fbeae7;
   --color-table-head: #f7f9fc;
+  --color-income: #0b7a57;
+  --color-expense: #b93a2e;
+  --color-primary-soft: #e6effc;
 }
 
 @layer base {

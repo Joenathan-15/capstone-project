@@ -6,6 +6,7 @@ use sqlx::{
 };
 use std::{collections::HashSet, fs::OpenOptions, io::Write, path::Path};
 use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -233,6 +234,38 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+#[tauri::command]
+async fn save_finance_export(
+    app: tauri::AppHandle,
+    bytes: Vec<u8>,
+) -> Result<Option<String>, String> {
+    let Some(file_path) = app
+        .dialog()
+        .file()
+        .set_title("Simpan transaksi keuangan")
+        .set_file_name("transaksi-keuangan.xlsx")
+        .add_filter("Excel Workbook", &["xlsx"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+
+    let mut path = file_path
+        .into_path()
+        .map_err(|error| format!("Lokasi file tidak valid: {error}"))?;
+    let has_xlsx_extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("xlsx"));
+    if !has_xlsx_extension {
+        path.set_extension("xlsx");
+    }
+
+    std::fs::write(&path, bytes).map_err(|error| format!("File Excel gagal disimpan: {error}"))?;
+
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -302,6 +335,11 @@ pub fn run() {
             greet,
             save_sale,
             export_sales_report
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            save_sale,
+            save_finance_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
