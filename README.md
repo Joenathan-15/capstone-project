@@ -60,7 +60,7 @@ Belum optimalnya pengelolaan dan pemantauan pergerakan barang serta kondisi keua
 - **FR3.1** Implementasi pencatatan penjualan.
 - **FR3.2** Implementasi pencatatan pengeluaran.
 - **FR3.3** Implementasi perhitungan total selisih keuangan antara dua periode.
-- **FR3.4** Implementasi riwayat transaksi keuangan.
+- **FR3.4** Implementasi riwayat transaksi.
 
 #### 5.1.4 Laporan dan Analisis Penjualan
 
