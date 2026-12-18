@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { strToU8, zipSync } from "fflate";
 import {
   ArrowRight,
   CalendarDays,
@@ -139,6 +140,9 @@ export default function FinanceTransactionsPage({
   const [startDate, setStartDate] = useState(defaults.start);
   const [endDate, setEndDate] = useState(defaults.end);
   const [showAll, setShowAll] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportPath, setExportPath] = useState("");
+  const [exportError, setExportError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -286,24 +290,104 @@ export default function FinanceTransactionsPage({
     ? filteredTransactions
     : filteredTransactions.slice(0, pageSize);
 
-  function exportCsv() {
-    const header = ["Tanggal", "Jenis", "Kategori / Sumber", "Keterangan", "Jumlah"];
+  async function exportExcel() {
+    if (exporting || filteredTransactions.length === 0) return;
+    setExporting(true);
+    setExportPath("");
+    setExportError("");
+
+    try {
+      const header = ["Tanggal", "Jenis", "Kategori / Sumber", "Keterangan", "Jumlah"];
     const rows = filteredTransactions.map((transaction) => [
-      transaction.date,
+      formatDateTime(transaction.date),
       transaction.type === "income" ? "Pemasukan" : "Pengeluaran",
       transaction.category,
       transaction.description,
-      transaction.amount,
+      Number(transaction.amount),
     ]);
-    const csv = [header, ...rows]
-      .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(","))
-      .join("\r\n");
-    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "transaksi-keuangan.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+    const xmlEscape = (value: string) =>
+      value.replace(/[<>&\"']/g, (character) => {
+        const entities: Record<string, string> = {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '\"': "&quot;",
+          "'": "&apos;",
+        };
+        return entities[character] ?? character;
+      });
+    const worksheetRows = [header, ...rows]
+      .map((row, rowIndex) => {
+        const cells = row
+          .map((value, columnIndex) => {
+            const cellReference = `${String.fromCharCode(65 + columnIndex)}${rowIndex + 1}`;
+            if (typeof value === "number") {
+              return `<c r="${cellReference}" s="2"><v>${value}</v></c>`;
+            }
+            const style = rowIndex === 0 ? ' s="1"' : "";
+            return `<c r="${cellReference}" t="inlineStr"${style}><is><t xml:space="preserve">${xmlEscape(String(value))}</t></is></c>`;
+          })
+          .join("");
+        return `<row r="${rowIndex + 1}">${cells}</row>`;
+      })
+      .join("");
+    const worksheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+      <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+        <cols><col min="1" max="1" width="21" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/><col min="3" max="3" width="24" customWidth="1"/><col min="4" max="4" width="42" customWidth="1"/><col min="5" max="5" width="20" customWidth="1"/></cols>
+        <sheetData>${worksheetRows}</sheetData>
+        <autoFilter ref="A1:E${rows.length + 1}"/>
+      </worksheet>`;
+    const workbookFiles = {
+      "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+          <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+          <Default Extension="xml" ContentType="application/xml"/>
+          <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+          <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+          <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+        </Types>`),
+      "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+        </Relationships>`),
+      "xl/workbook.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+          <bookViews><workbookView/></bookViews>
+          <sheets><sheet name="Transaksi" sheetId="1" r:id="rId1"/></sheets>
+        </workbook>`),
+      "xl/_rels/workbook.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+          <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+        </Relationships>`),
+      "xl/styles.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;Rp&quot; #,##0;[Red](&quot;Rp&quot; #,##0)"/></numFmts>
+          <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts>
+          <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1A5FC8"/><bgColor indexed="64"/></patternFill></fill></fills>
+          <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+          <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+          <cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/></cellXfs>
+          <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+        </styleSheet>`),
+      "xl/worksheets/sheet1.xml": strToU8(worksheetXml),
+    };
+      const workbook = zipSync(workbookFiles, { level: 6 });
+      const savedPath = await invoke<string | null>("save_finance_export", {
+        bytes: Array.from(workbook),
+      });
+      if (savedPath) setExportPath(savedPath);
+    } catch (error) {
+      console.error("Failed to export finance transactions:", error);
+      setExportError(
+        typeof error === "string"
+          ? error
+          : "File Excel gagal disimpan. Coba pilih lokasi lain.",
+      );
+    } finally {
+      setExporting(false);
+    }
   }
 
   const comparisonDifference = comparison?.difference ?? 0;
@@ -345,6 +429,27 @@ export default function FinanceTransactionsPage({
           </button>
         </div>
       </header>
+
+      {(exportPath || exportError) && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-sm ${
+            exportError
+              ? "border-(--color-danger) bg-(--color-danger-soft) text-(--color-danger)"
+              : "border-(--color-income) bg-green-50 text-(--color-income)"
+          }`}
+          role={exportError ? "alert" : "status"}
+          aria-live="polite"
+        >
+          {exportError ? (
+            <p className="m-0 font-semibold">Ekspor gagal: {exportError}</p>
+          ) : (
+            <>
+              <p className="m-0 font-bold">File Excel berhasil disimpan di:</p>
+              <p className="mb-0 mt-1 wrap-break-word font-mono text-xs">{exportPath}</p>
+            </>
+          )}
+        </div>
+      )}
 
       <section className="flex flex-wrap items-center gap-3" aria-label="Filter transaksi">
         <label className="flex h-12 min-w-56 flex-1 items-center gap-2.5 rounded-xl border border-(--color-line) bg-(--color-surface) px-4 text-(--color-ink-muted) focus-within:border-(--color-primary) focus-within:ring-2 focus-within:ring-blue-100">
@@ -441,11 +546,11 @@ export default function FinanceTransactionsPage({
             <button
               className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-sm font-bold text-(--color-primary) hover:underline disabled:cursor-not-allowed disabled:opacity-50"
               type="button"
-              disabled={loading || Boolean(loadError) || filteredTransactions.length === 0}
-              onClick={exportCsv}
+              disabled={loading || exporting || Boolean(loadError) || filteredTransactions.length === 0}
+              onClick={() => void exportExcel()}
             >
               <Download aria-hidden="true" className="h-4 w-4" />
-              Ekspor CSV
+              {exporting ? "Menyimpan..." : "Ekspor Excel"}
             </button>
           </header>
           <div className="overflow-x-auto">
