@@ -49,7 +49,7 @@ const navigationGroups: NavigationGroup[] = [
   {
     label: "LAPORAN",
     items: [
-      { label: "Laporan Penjualan", icon: ChartColumn },
+      { label: "Laporan Penjualan", icon: ChartColumn, path: "/reports/sales" },
       { label: "Rekap Stok", icon: Boxes },
       { label: "Rekap Keuangan", icon: ChartPie },
     ],

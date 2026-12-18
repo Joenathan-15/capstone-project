@@ -4,7 +4,7 @@ use sqlx::{
     Row,
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
-use std::collections::HashSet;
+use std::{collections::HashSet, fs::OpenOptions, io::Write, path::Path};
 use tauri::Manager;
 
 #[derive(Deserialize)]
@@ -175,6 +175,60 @@ async fn save_sale(
 }
 
 #[tauri::command]
+fn export_sales_report(
+    app: tauri::AppHandle,
+    file_name: String,
+    csv_content: String,
+) -> Result<String, String> {
+    let requested_path = Path::new(&file_name);
+    if requested_path.file_name().and_then(|name| name.to_str()) != Some(&file_name)
+        || requested_path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            != Some("csv")
+    {
+        return Err("Nama file ekspor tidak valid.".into());
+    }
+
+    let download_dir = app
+        .path()
+        .download_dir()
+        .map_err(|error| format!("Folder Unduhan tidak dapat ditemukan: {error}"))?;
+    let file_stem = requested_path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or_else(|| "Nama file ekspor tidak valid.".to_string())?;
+    let mut suffix = 1_u32;
+
+    loop {
+        let candidate_name = if suffix == 1 {
+            file_name.clone()
+        } else {
+            format!("{file_stem} ({suffix}).csv")
+        };
+        let output_path = download_dir.join(candidate_name);
+
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&output_path)
+        {
+            Ok(mut file) => {
+                file.write_all(csv_content.as_bytes())
+                    .map_err(|error| format!("File CSV gagal ditulis: {error}"))?;
+                return Ok(output_path.to_string_lossy().into_owned());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                suffix = suffix
+                    .checked_add(1)
+                    .ok_or_else(|| "Nama file ekspor tidak dapat dibuat.".to_string())?;
+            }
+            Err(error) => return Err(format!("File CSV gagal disimpan: {error}")),
+        }
+    }
+}
+
+#[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
@@ -233,12 +287,22 @@ pub fn run() {
                             sql: include_str!("../migrations/007_add_expense_payment_method.sql"),
                             kind: tauri_plugin_sql::MigrationKind::Up,
                         },
+                        tauri_plugin_sql::Migration {
+                            version: 8,
+                            description: "Index sales by date for reports",
+                            sql: include_str!("../migrations/008_add_sales_date_index.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
                     ],
                 )
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet, save_sale])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            save_sale,
+            export_sales_report
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
