@@ -331,14 +331,11 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![
-            greet,
-            save_sale,
-            export_sales_report
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             greet,
             save_sale,
+            export_sales_report,
             save_finance_export
         ])
         .run(tauri::generate_context!())

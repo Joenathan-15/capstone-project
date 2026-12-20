@@ -482,7 +482,7 @@ export default function StockInPage({ onCancel, onSaved }: StockInPageProps) {
                 Catat juga sebagai pengeluaran
               </span>
               <span className="mt-0.5 block text-xs text-(--color-ink-muted)">
-                {formatCurrency(totalCost)} otomatis masuk ke Transaksi Keuangan.
+                {formatCurrency(totalCost)} otomatis masuk ke Riwayat Transaksi.
               </span>
             </span>
           </label>

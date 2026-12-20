@@ -68,8 +68,8 @@ function App() {
           <NewSalePage />
         ) : pathname === "/reports/sales" ? (
           <SalesReportPage />
-        ) : pathname === "/finance" ? (
-          <FinanceTransactionsPage onNavigate={navigate} />
+        ) : pathname === "/finance" || pathname === "/transactions" ? (
+          <FinanceTransactionsPage />
         ) : null}
       </main>
     </div>
