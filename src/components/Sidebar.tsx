@@ -11,7 +11,6 @@ import {
   Receipt,
   Search,
   ShoppingCart,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -42,8 +41,7 @@ const navigationGroups: NavigationGroup[] = [
     items: [
       { label: "Penjualan Baru", icon: ShoppingCart, path: "/sales/new" },
       { label: "Pengeluaran Baru", icon: Receipt, path: "/expenses/new" },
-      { label: "Transaksi Keuangan", icon: Wallet, path: "/finance" },
-      { label: "Riwayat Transaksi", icon: Search },
+      { label: "Riwayat Transaksi", icon: Search, path: "/finance" },
     ],
   },
   {

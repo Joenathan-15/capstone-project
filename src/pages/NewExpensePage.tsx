@@ -159,7 +159,7 @@ export default function NewExpensePage({
           </h1>
         </div>
         <p className="m-0 pb-1 text-xs font-semibold text-(--color-ink-muted) max-sm:hidden">
-          Langsung masuk ke Transaksi Keuangan
+          Langsung masuk ke Riwayat Transaksi
         </p>
       </header>
 
