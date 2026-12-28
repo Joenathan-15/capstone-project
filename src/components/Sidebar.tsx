@@ -115,23 +115,6 @@ export default function Sidebar({ activePath, onNavigate }: SidebarProps) {
           </section>
         ))}
       </nav>
-
-      <div className="flex min-h-15 shrink-0 items-center gap-2.5 rounded-xl border border-white/5 bg-white/8 p-2.25 max-[560px]:w-full max-[560px]:justify-center max-[560px]:px-0 max-[560px]:py-1.75">
-        <div
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-(--color-primary) text-xs font-extrabold text-white"
-          aria-hidden="true"
-        >
-          SR
-        </div>
-        <div className="min-w-0 max-[560px]:hidden">
-          <p className="m-0 truncate text-xs font-bold leading-4.25 text-white">
-            Siti Rahayu
-          </p>
-          <p className="m-0 truncate text-[11px] leading-3.75 text-(--color-side-text)">
-            Pemilik Toko
-          </p>
-        </div>
-      </div>
     </aside>
   );
 }
