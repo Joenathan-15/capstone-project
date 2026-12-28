@@ -11,6 +11,7 @@ import SalesReportPage from "./pages/SalesReportPage";
 import FinanceTransactionsPage from "./pages/FinanceTransactionsPage";
 import StockHistoryPage from "./pages/StockHistoryPage";
 import StockReportPage from "./pages/StockReportPage";
+import FinanceReportPage from "./pages/FinanceReportPage";
 import Sidebar from "./components/Sidebar";
 
 function getCurrentPath() {
@@ -72,6 +73,8 @@ function App() {
           <SalesReportPage />
         ) : pathname === "/reports/stock" ? (
           <StockReportPage />
+        ) : pathname === "/reports/finance" ? (
+          <FinanceReportPage />
         ) : pathname === "/finance" || pathname === "/transactions" ? (
           <FinanceTransactionsPage />
         ) : pathname === "/stock-history" ? (
