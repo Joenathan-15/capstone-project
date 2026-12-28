@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   CalendarDays,
   ChevronLeft,
@@ -7,56 +8,63 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import { getDatabase } from "../lib/database";
 import { formatDateTime } from "../services/date-time.service";
 
-type MovementType = "Masuk" | "Keluar" | "Penjualan" | "Penyesuaian";
+type MovementType = "Masuk" | "Keluar" | "Penjualan";
 type MovementFilter = "Semua" | MovementType;
 
 type StockMovement = {
   id: number;
   date: string;
+  code: string;
   item: string;
   type: MovementType;
+  direction: "in" | "out";
   quantity: number;
   before: number;
   after: number;
   note: string;
 };
 
-const sampleMovements: StockMovement[] = [
-  { id: 1, date: "2025-03-12 14:30:00", item: "Kopi Bubuk Arabika 250g", type: "Masuk", quantity: 24, before: 60, after: 84, note: "PO-2025-0312" },
-  { id: 2, date: "2025-03-12 14:05:00", item: "Telur Ayam 1 kg", type: "Penjualan", quantity: 6, before: 14, after: 8, note: "INV-0318" },
-  { id: 3, date: "2025-03-12 13:40:00", item: "Teh Celup 25 Kantong", type: "Penjualan", quantity: 4, before: 4, after: 0, note: "INV-0318" },
-  { id: 4, date: "2025-03-12 11:15:00", item: "Gula Pasir 1 kg", type: "Keluar", quantity: 2, before: 122, after: 120, note: "Kemasan sobek" },
-  { id: 5, date: "2025-03-12 09:20:00", item: "Gula Pasir 1 kg", type: "Masuk", quantity: 50, before: 70, after: 120, note: "PO-2025-0311" },
-  { id: 6, date: "2025-03-11 16:20:00", item: "Kopi Bubuk Arabika 250g", type: "Penjualan", quantity: 6, before: 66, after: 60, note: "INV-0301" },
-  { id: 7, date: "2025-03-11 10:02:00", item: "Beras Premium 5 kg", type: "Penyesuaian", quantity: 1, before: 33, after: 32, note: "Stok opname" },
-  { id: 8, date: "2025-03-10 15:30:00", item: "Minyak Goreng 2 L", type: "Masuk", quantity: 24, before: 22, after: 46, note: "PO-2025-0308" },
-];
+type StockMovementRow = {
+  id: number | string;
+  itemId: number | string;
+  movementType: "in" | "out";
+  quantity: number | string;
+  reason: string;
+  note: string | null;
+  saleId: number | string | null;
+  reference: string | null;
+  createdAt: string;
+  itemCode: string;
+  itemName: string;
+  currentStock: number | string;
+};
 
-const mockMovements: StockMovement[] = [
-  ...sampleMovements,
-  ...sampleMovements.map((movement) => ({
-    ...movement,
-    id: movement.id + sampleMovements.length,
-    date: movement.date
-      .replace("2025-03-12", "2025-03-09")
-      .replace("2025-03-11", "2025-03-08")
-      .replace("2025-03-10", "2025-03-07"),
-  })),
-  ...sampleMovements.map((movement) => ({
-    ...movement,
-    id: movement.id + sampleMovements.length * 2,
-    date: movement.date
-      .replace("2025-03-12", "2025-03-06")
-      .replace("2025-03-11", "2025-03-05")
-      .replace("2025-03-10", "2025-03-04"),
-  })),
-];
-
-const filters: MovementFilter[] = ["Semua", "Masuk", "Keluar", "Penjualan", "Penyesuaian"];
+const filters: MovementFilter[] = ["Semua", "Masuk", "Keluar", "Penjualan"];
 const pageSize = 8;
 const numberFormatter = new Intl.NumberFormat("id-ID");
+
+function getDefaultDateRange() {
+  const now = new Date();
+  const previousMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const toInputDate = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+  return {
+    start: toInputDate(previousMonthStart),
+    end: toInputDate(currentMonthEnd),
+  };
+}
+
+function getMovementType(row: StockMovementRow): MovementType {
+  const reason = row.reason.trim().toLocaleLowerCase("id");
+  if (row.saleId !== null || reason === "penjualan") return "Penjualan";
+  if (row.movementType === "in") return "Masuk";
+  return "Keluar";
+}
 
 function getTypeClasses(type: MovementType) {
   switch (type) {
@@ -66,33 +74,115 @@ function getTypeClasses(type: MovementType) {
       return "text-(--color-danger)";
     case "Penjualan":
       return "text-(--color-primary)";
-    case "Penyesuaian":
-      return "text-(--color-warning)";
+
   }
 }
 
-export default function StockHistoryPage() {
+export default function StockHistoryPage({
+  onNavigate,
+}: {
+  onNavigate: (path: string) => void;
+}) {
+  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<MovementFilter>("Semua");
-  const [startDate, setStartDate] = useState("2025-03-01");
-  const [endDate, setEndDate] = useState("2025-03-12");
+  const [startDate, setStartDate] = useState(() => getDefaultDateRange().start);
+  const [endDate, setEndDate] = useState(() => getDefaultDateRange().end);
   const [page, setPage] = useState(1);
   const [actionMessage, setActionMessage] = useState("");
 
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!isTauri()) {
+      setLoadError("Data riwayat stok hanya dapat dimuat di aplikasi desktop.");
+      setLoading(false);
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    async function loadMovements() {
+      try {
+        const database = await getDatabase();
+        const rows = await database.select<StockMovementRow[]>(
+          `SELECT
+             sm.id,
+             sm.itemId,
+             sm.movementType,
+             sm.quantity,
+             sm.reason,
+             sm.note,
+             sm.saleId,
+             sm.reference,
+             sm.createdAt,
+             i.code AS itemCode,
+             i.name AS itemName,
+             i.stockQty AS currentStock
+           FROM stock_movements sm
+           JOIN items i ON i.id = sm.itemId
+           ORDER BY datetime(sm.createdAt) DESC, sm.id DESC`,
+        );
+
+        const stockBeforeByItem = new Map<number, number>();
+        const loadedMovements = rows.map((row) => {
+          const itemId = Number(row.itemId);
+          const quantity = Number(row.quantity);
+          const currentStock = stockBeforeByItem.get(itemId) ?? Number(row.currentStock);
+          const decreasesStock = row.movementType === "out";
+          const before = currentStock + (decreasesStock ? quantity : -quantity);
+          stockBeforeByItem.set(itemId, before);
+
+          const saleId = row.saleId === null ? null : Number(row.saleId);
+          const note = saleId !== null
+            ? `INV-${String(saleId).padStart(4, "0")}`
+            : row.reference?.trim() || row.note?.trim() || row.reason;
+
+          return {
+            id: Number(row.id),
+            date: row.createdAt,
+            code: row.itemCode,
+            item: row.itemName,
+            type: getMovementType(row),
+            direction: row.movementType,
+            quantity,
+            before,
+            after: currentStock,
+            note,
+          } satisfies StockMovement;
+        });
+
+        if (isMounted) setMovements(loadedMovements);
+      } catch (error) {
+        console.error("Failed to load stock movement history from SQLite:", error);
+        if (isMounted) {
+          setLoadError("Riwayat stok gagal dimuat dari SQLite. Pastikan migrasi database berhasil, lalu coba lagi.");
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+
+    void loadMovements();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const filteredMovements = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("id");
-    return mockMovements.filter((movement) => {
+    return movements.filter((movement) => {
       const movementDate = movement.date.slice(0, 10);
-      const matchesSearch =
-        !query ||
-        movement.item.toLocaleLowerCase("id").includes(query) ||
-        movement.note.toLocaleLowerCase("id").includes(query);
+      const searchableText = `${movement.code} ${movement.item} ${movement.note}`.toLocaleLowerCase("id");
+      const matchesSearch = !query || searchableText.includes(query);
       const matchesType = filter === "Semua" || movement.type === filter;
       const matchesStart = !startDate || movementDate >= startDate;
       const matchesEnd = !endDate || movementDate <= endDate;
       return matchesSearch && matchesType && matchesStart && matchesEnd;
     });
-  }, [search, filter, startDate, endDate]);
+  }, [movements, search, filter, startDate, endDate]);
 
   const totalPages = Math.max(1, Math.ceil(filteredMovements.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -102,12 +192,17 @@ export default function StockHistoryPage() {
   );
   const firstResult = filteredMovements.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const lastResult = Math.min(currentPage * pageSize, filteredMovements.length);
+  const pageStart = Math.max(1, Math.min(currentPage - 1, totalPages - 2));
+  const visiblePages = Array.from(
+    { length: Math.min(totalPages, 3) },
+    (_, index) => pageStart + index,
+  );
 
   function resetToFirstPage() {
     setPage(1);
   }
 
-  function showMockAction(message: string) {
+  function showActionMessage(message: string) {
     setActionMessage(message);
     window.setTimeout(() => setActionMessage(""), 3500);
   }
@@ -127,7 +222,7 @@ export default function StockHistoryPage() {
           <button
             className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-(--color-line) bg-(--color-surface) px-4 text-xs font-bold text-(--color-ink) transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
             type="button"
-            onClick={() => showMockAction("Ekspor CSV akan tersedia setelah riwayat stok terhubung ke database.")}
+            onClick={() => showActionMessage("Ekspor CSV belum tersedia untuk riwayat stok.")}
           >
             <Download aria-hidden="true" className="h-4 w-4" />
             Ekspor CSV
@@ -135,7 +230,7 @@ export default function StockHistoryPage() {
           <button
             className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border-0 bg-(--color-primary) px-4 text-xs font-bold text-white transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
             type="button"
-            onClick={() => showMockAction("Form penyesuaian stok akan ditambahkan pada tahap berikutnya.")}
+            onClick={() => onNavigate("/stock-out")}
           >
             <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
             Penyesuaian Stok
@@ -235,14 +330,20 @@ export default function StockHistoryPage() {
               </tr>
             </thead>
             <tbody>
-              {visibleMovements.length > 0 ? (
+              {loading || loadError ? (
+                <tr>
+                  <td className="h-28 px-4 text-center text-sm text-(--color-ink-muted)" colSpan={7} role={loadError ? "alert" : undefined}>
+                    {loading ? "Memuat riwayat stok..." : loadError}
+                  </td>
+                </tr>
+              ) : visibleMovements.length > 0 ? (
                 visibleMovements.map((movement) => (
                   <tr className="h-10 border-b border-(--color-line) last:border-b-0" key={movement.id}>
                     <td className="whitespace-nowrap px-3 text-[11px] font-semibold text-(--color-ink)">{formatDateTime(movement.date).replace(/\/\d{4}/, "")}</td>
-                    <td className="truncate px-3 text-[11px] font-bold text-(--color-ink)" title={movement.item}>{movement.item}</td>
+                    <td className="truncate px-3 text-[11px] font-bold text-(--color-ink)" title={`${movement.code} · ${movement.item}`}>{movement.item}</td>
                     <td className={`whitespace-nowrap px-3 text-[11px] font-extrabold ${getTypeClasses(movement.type)}`}>{movement.type}</td>
-                    <td className={`whitespace-nowrap px-3 text-[11px] font-extrabold ${movement.type === "Masuk" ? "text-(--color-income)" : movement.type === "Penyesuaian" ? "text-(--color-warning)" : "text-(--color-danger)"}`}>
-                      {movement.type === "Masuk" ? "+" : "−"}{numberFormatter.format(movement.quantity)}
+                      <td className={`whitespace-nowrap px-3 text-[11px] font-extrabold ${movement.direction === "in" ? "text-(--color-income)" : "text-(--color-danger)"}`}>
+                      {movement.direction === "in" ? "+" : "−"}{numberFormatter.format(movement.quantity)}
                     </td>
                     <td className="px-3 text-[11px] font-semibold text-(--color-ink)">{numberFormatter.format(movement.before)}</td>
                     <td className="px-3 text-[11px] font-extrabold text-(--color-ink)">{numberFormatter.format(movement.after)}</td>
@@ -252,7 +353,7 @@ export default function StockHistoryPage() {
               ) : (
                 <tr>
                   <td className="h-28 px-4 text-center text-sm text-(--color-ink-muted)" colSpan={7}>
-                    Tidak ada pergerakan stok yang cocok dengan filter.
+                    {movements.length === 0 ? "Belum ada riwayat pergerakan stok." : "Tidak ada pergerakan stok yang cocok dengan filter."}
                   </td>
                 </tr>
               )}
@@ -261,8 +362,8 @@ export default function StockHistoryPage() {
         </div>
         <footer className="flex min-h-10 flex-wrap items-center justify-between gap-3 px-3 py-1.5">
           <p className="m-0 text-[11px] text-(--color-ink-secondary)">
-            {filteredMovements.length === mockMovements.length && filter === "Semua" && !search && startDate === "2025-03-01" && endDate === "2025-03-12"
-              ? "Menampilkan 1–8 dari 1.482 pergerakan"
+            {loading || loadError
+              ? ""
               : `Menampilkan ${firstResult}–${lastResult} dari ${numberFormatter.format(filteredMovements.length)} pergerakan`}
           </p>
           <nav className="flex items-center gap-1.5" aria-label="Navigasi halaman riwayat stok">
@@ -270,12 +371,12 @@ export default function StockHistoryPage() {
               className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg border border-(--color-line) bg-(--color-surface) text-(--color-ink-secondary) disabled:cursor-not-allowed disabled:opacity-50"
               type="button"
               aria-label="Halaman sebelumnya"
-              disabled={currentPage <= 1}
+              disabled={currentPage <= 1 || loading || Boolean(loadError)}
               onClick={() => setPage((current) => Math.max(1, current - 1))}
             >
               <ChevronLeft aria-hidden="true" className="h-4 w-4" />
             </button>
-            {Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1).map((pageNumber) => (
+            {visiblePages.map((pageNumber) => (
               <button
                 className={`grid h-8 w-8 cursor-pointer place-items-center rounded-lg border text-xs font-semibold ${
                   pageNumber === currentPage
@@ -285,6 +386,7 @@ export default function StockHistoryPage() {
                 type="button"
                 key={pageNumber}
                 aria-current={pageNumber === currentPage ? "page" : undefined}
+                disabled={loading || Boolean(loadError)}
                 onClick={() => setPage(pageNumber)}
               >
                 {pageNumber}
@@ -294,7 +396,7 @@ export default function StockHistoryPage() {
               className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg border border-(--color-line) bg-(--color-surface) text-(--color-ink-secondary) disabled:cursor-not-allowed disabled:opacity-50"
               type="button"
               aria-label="Halaman berikutnya"
-              disabled={currentPage >= totalPages}
+              disabled={currentPage >= totalPages || loading || Boolean(loadError)}
               onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
             >
               <ChevronRight aria-hidden="true" className="h-4 w-4" />
